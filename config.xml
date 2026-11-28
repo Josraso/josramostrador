@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<module>
+    <name>josramostrador</name>
+    <displayName><![CDATA[Mostrador por piezas]]></displayName>
+    <version><![CDATA[1.0.0]]></version>
+    <description><![CDATA[Venta por piezas con precio cerrado: tamaño y número de piezas, envasado, portes a la provincia, calculadora por comensales y asistente de mostrador.]]></description>
+    <author><![CDATA[josra]]></author>
+    <tab><![CDATA[front_office_features]]></tab>
+    <is_configurable>1</is_configurable>
+    <need_instance>0</need_instance>
+    <limited_countries></limited_countries>
+</module>
