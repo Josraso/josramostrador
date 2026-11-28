@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1 - 2026-11-28
+
+- Portes en la ficha: el cálculo ya no crea una dirección temporal, que fallaba en países que piden DNI ("La propiedad Address->dni está vacía"). Usa directamente la zona de la provincia elegida con los productos de la ficha y del carrito.
+
 ## 1.0.0 - 2026-11-28
 
 Primera versión.

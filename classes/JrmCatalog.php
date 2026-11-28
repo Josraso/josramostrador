@@ -455,7 +455,7 @@ class JrmCatalog
 
     /**
      * Calcula los portes con PrestaShop: carrito temporal con lo que ya lleva el cliente más lo que mira,
-     * y una dirección temporal en la provincia elegida. Así entran los módulos de portes (cajas, portes gratis...).
+     * y la zona de la provincia elegida. Sin crear direcciones. Así entran los módulos de portes (cajas, portes gratis...).
      */
     public static function shippingEstimate($idCountry, $idState, array $add)
     {
@@ -473,34 +473,19 @@ class JrmCatalog
             $idZone = (int) State::getIdZone((int) $idState) ?: $idZone;
         }
 
-        $address = null;
         $cart = null;
         $oldCart = $context->cart;
         self::$busy = true;
         try {
-            $address = new Address();
-            $address->id_country = (int) $country->id;
-            $address->id_state = (int) $idState;
-            $address->id_customer = (isset($context->customer) && $context->customer->id) ? (int) $context->customer->id : 0;
-            $address->alias = 'Calculo de portes';
-            $address->lastname = 'Portes';
-            $address->firstname = 'Calculo';
-            $address->address1 = 'Calculo de portes';
-            $address->city = 'Calculo';
-            $address->postcode = '';
-            if (!$address->add()) {
-                throw new Exception('No se ha podido preparar el cálculo de portes.');
-            }
-
             $cart = new Cart();
             $cart->id_lang = (int) $context->language->id;
             $cart->id_currency = (int) $context->currency->id;
             $cart->id_shop = (int) $context->shop->id;
             $cart->id_shop_group = (int) $context->shop->id_shop_group;
-            $cart->id_customer = (int) $address->id_customer;
+            $cart->id_customer = (isset($context->customer) && $context->customer->id) ? (int) $context->customer->id : 0;
             $cart->id_guest = isset($context->cookie->id_guest) ? (int) $context->cookie->id_guest : 0;
-            $cart->id_address_delivery = (int) $address->id;
-            $cart->id_address_invoice = (int) $address->id;
+            $cart->id_address_delivery = 0;
+            $cart->id_address_invoice = 0;
             if (!$cart->add()) {
                 throw new Exception('No se ha podido preparar el cálculo de portes.');
             }
@@ -520,7 +505,7 @@ class JrmCatalog
                 throw new Exception('No hay nada que enviar.');
             }
             foreach ($lines as $l) {
-                $cart->updateQty($l[2], $l[0], $l[1] ?: null, false, 'up', (int) $address->id, null, false, true);
+                $cart->updateQty($l[2], $l[0], $l[1] ?: null, false, 'up', 0, null, false, true);
             }
             $context->cart = $cart;
 
@@ -559,9 +544,6 @@ class JrmCatalog
             $context->cart = $oldCart;
             if ($cart && $cart->id) {
                 $cart->delete();
-            }
-            if ($address && $address->id) {
-                Db::getInstance()->delete('address', '`id_address` = ' . (int) $address->id);
             }
             self::$busy = false;
         }
