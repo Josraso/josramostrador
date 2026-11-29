@@ -25,7 +25,7 @@ class Josramostrador extends Module
     {
         $this->name = 'josramostrador';
         $this->tab = 'front_office_features';
-        $this->version = '1.1.0';
+        $this->version = '1.2.0';
         $this->author = 'josra';
         $this->need_instance = 0;
         $this->bootstrap = true;
@@ -60,6 +60,13 @@ class Josramostrador extends Module
             'JRM_PACKS_TITLE' => 'Packs del carnicero',
             'JRM_ID_COUNTRY' => (int) Configuration::get('PS_COUNTRY_DEFAULT'),
             'JRM_DEFAULT_TAX' => self::guessTaxGroup(),
+            'JRM_COUNTER_MODE' => 0,
+            'JRM_COUNTER_SLUG' => 'mostrador',
+            'JRM_COUNTER_TITLE' => 'El mostrador',
+            'JRM_COUNTER_META' => 'Pide como en la carnicería: elige la pieza, te la pesamos y a la bolsa.',
+            'JRM_COUNTER_NAME' => '',
+            'JRM_COUNTER_ASK' => '¿Qué te pongo hoy?',
+            'JRM_COUNTER_IMG' => '',
         ];
     }
 
@@ -76,7 +83,7 @@ class Josramostrador extends Module
 
     protected function frontHooks()
     {
-        return ['actionFrontControllerSetMedia', 'displayProductAdditionalInfo', 'displayJosraMostrador', 'actionCartSave', 'displayAdminProductsExtra'];
+        return ['actionFrontControllerSetMedia', 'displayProductAdditionalInfo', 'displayJosraMostrador', 'actionCartSave', 'displayAdminProductsExtra', 'moduleRoutes'];
     }
 
     public function install()
@@ -113,7 +120,16 @@ class Josramostrador extends Module
             Configuration::deleteByName($k);
         }
         $this->dropPending();
-        foreach (['JRM_ID_ATTR_GROUP', 'JRM_ID_VACUUM_PRODUCT'] as $k) {
+        $dir = self::counterImgDir(false);
+        if ($dir && is_dir($dir)) {
+            foreach ((array) glob($dir . '*') as $f) {
+                if (is_file($f)) {
+                    @unlink($f);
+                }
+            }
+            @rmdir($dir);
+        }
+        foreach (['JRM_ID_ATTR_GROUP', 'JRM_ID_VACUUM_PRODUCT', 'JRM_COUNTER_KEY'] as $k) {
             Configuration::deleteByName($k);
         }
         Configuration::deleteByName('JOSRAMOSTRADOR_UPD_TS');
@@ -166,6 +182,7 @@ class Josramostrador extends Module
             'product' => 'Productos',
             'pack' => 'Packs',
             'faq' => 'Preguntas',
+            'mostrador' => 'Mostrador',
             'excel' => 'Excel',
             'stats' => 'Estadísticas',
         ];
@@ -244,6 +261,9 @@ class Josramostrador extends Module
         if ($tab === 'stats') {
             return $this->renderStats();
         }
+        if ($tab === 'mostrador') {
+            return $this->renderCounter();
+        }
         $id = (int) Tools::getValue('jrm_id');
         if (Tools::getValue('jrm_edit') || (Tools::isSubmit('submitJrmEntity') && !empty($this->keepForm))) {
             return $this->renderEntityForm($tab, $id);
@@ -291,6 +311,11 @@ class Josramostrador extends Module
             } elseif ($tab === 'excel' && Tools::getValue('jrm_import_cancel')) {
                 $this->dropPending();
                 $out .= $this->displayConfirmation('Importación cancelada. No se ha cambiado nada.');
+            } elseif ($tab === 'mostrador' && Tools::isSubmit('submitJrmCounter')) {
+                $out .= $this->processCounter();
+            } elseif ($tab === 'mostrador' && Tools::getValue('jrm_counter_newkey')) {
+                Configuration::updateValue('JRM_COUNTER_KEY', Tools::passwdGen(16));
+                $out .= $this->displayConfirmation('Enlace de vista previa cambiado. El anterior ya no sirve.');
             } elseif ($tab === 'stats' && Tools::getValue('jrm_stats_clear')) {
                 Db::getInstance()->execute('TRUNCATE TABLE `' . _DB_PREFIX_ . 'josramostrador_stat`');
                 $out .= $this->displayConfirmation('Estadísticas borradas.');
@@ -879,6 +904,392 @@ class Josramostrador extends Module
         return $html . '</div>';
     }
 
+    /* ---------------- Mostrador (página aparte) ---------------- */
+
+    /** Carpeta de las imágenes del mostrador: fuera del módulo para que una actualización no las borre */
+    public static function counterImgDir($create = true)
+    {
+        $dir = _PS_IMG_DIR_ . 'josramostrador/';
+        if ($create && !is_dir($dir)) {
+            @mkdir($dir, 0755, true);
+            @file_put_contents($dir . 'index.php', "<?php\nheader('Location: ../');\nexit;\n");
+        }
+
+        return $dir;
+    }
+
+    public static function counterImgUrl($file)
+    {
+        $file = basename((string) $file);
+        if ($file === '' || !is_file(self::counterImgDir(false) . $file)) {
+            return '';
+        }
+
+        return Tools::getShopDomainSsl(true) . __PS_BASE_URI__ . 'img/josramostrador/' . rawurlencode($file);
+    }
+
+    public static function counterKey()
+    {
+        $key = (string) Configuration::get('JRM_COUNTER_KEY');
+        if (!preg_match('/^[A-Za-z0-9]{12,}$/', $key)) {
+            $key = Tools::passwdGen(16);
+            Configuration::updateValue('JRM_COUNTER_KEY', $key);
+        }
+
+        return $key;
+    }
+
+    public static function counterSlug()
+    {
+        $slug = Tools::str2url((string) Configuration::get('JRM_COUNTER_SLUG'));
+
+        return $slug !== '' ? $slug : 'mostrador';
+    }
+
+    public function counterUrl($preview = false)
+    {
+        return $this->context->link->getModuleLink($this->name, 'mostrador', $preview ? ['preview' => self::counterKey()] : [], true);
+    }
+
+    /** Dirección limpia: /mostrador (o la que se ponga en la pestaña Mostrador) */
+    public function hookModuleRoutes($params)
+    {
+        return [
+            'module-' . $this->name . '-mostrador' => [
+                'controller' => 'mostrador',
+                'rule' => self::counterSlug(),
+                'keywords' => [],
+                'params' => ['fc' => 'module', 'module' => $this->name, 'controller' => 'mostrador'],
+            ],
+        ];
+    }
+
+    /**
+     * Guarda una imagen subida tal cual (sin redimensionar, para que un GIF o WebP animado siga animado).
+     * Devuelve el nombre del archivo, '' si no se subió nada, o lanza una excepción con el motivo.
+     */
+    protected function saveCounterUpload($field, $prefix, $old = '')
+    {
+        if (empty($_FILES[$field]['name']) || (isset($_FILES[$field]['error']) && (int) $_FILES[$field]['error'] === UPLOAD_ERR_NO_FILE)) {
+            return '';
+        }
+        $f = $_FILES[$field];
+        if ((int) $f['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($f['tmp_name'])) {
+            throw new Exception('No ha llegado bien la imagen "' . $f['name'] . '". Puede que pese demasiado para el servidor.');
+        }
+        $ext = Tools::strtolower(pathinfo($f['name'], PATHINFO_EXTENSION));
+        if (!in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true)) {
+            throw new Exception('La imagen "' . $f['name'] . '" tiene que ser JPG, PNG, GIF o WebP.');
+        }
+        if ((int) $f['size'] > 5 * 1024 * 1024) {
+            throw new Exception('La imagen "' . $f['name'] . '" pesa más de 5 MB. Redúcela un poco.');
+        }
+        $info = @getimagesize($f['tmp_name']);
+        if (!$info || empty($info['mime']) || !in_array($info['mime'], ['image/jpeg', 'image/png', 'image/gif', 'image/webp'], true)) {
+            throw new Exception('El archivo "' . $f['name'] . '" no parece una imagen.');
+        }
+        $dir = self::counterImgDir(true);
+        $name = $prefix . '-' . Tools::passwdGen(8) . '.' . ($ext === 'jpeg' ? 'jpg' : $ext);
+        if (!move_uploaded_file($f['tmp_name'], $dir . $name)) {
+            throw new Exception('No se ha podido guardar la imagen en ' . $dir . '. Revisa que PHP pueda escribir en la carpeta img de la tienda.');
+        }
+        @chmod($dir . $name, 0644);
+        $this->dropCounterImg($old);
+
+        return $name;
+    }
+
+    protected function dropCounterImg($file)
+    {
+        $file = basename((string) $file);
+        if ($file !== '' && is_file(self::counterImgDir(false) . $file)) {
+            @unlink(self::counterImgDir(false) . $file);
+        }
+    }
+
+    protected function counterProducts()
+    {
+        return (array) Db::getInstance()->executeS('SELECT * FROM `' . _DB_PREFIX_ . 'josramostrador_product` ORDER BY `counter_pos` ASC, `id_jrm_product` ASC');
+    }
+
+    protected function renderCounter()
+    {
+        $mode = (int) Configuration::get('JRM_COUNTER_MODE');
+        $pub = $this->counterUrl(false);
+        $prev = $this->counterUrl(true);
+        $action = $this->adminUrl(['jrm_tab' => 'mostrador']);
+        $txt = function ($name, $label, $desc = '', $max = 255) {
+            return '<div class="form-group"><label class="control-label col-lg-3">' . $this->h($label) . '</label><div class="col-lg-7">'
+                . '<input type="text" name="' . $name . '" value="' . $this->h(Configuration::get($name)) . '" maxlength="' . (int) $max . '">'
+                . ($desc ? '<p class="help-block">' . $desc . '</p>' : '') . '</div></div>';
+        };
+
+        $html = '<form method="post" enctype="multipart/form-data" action="' . $this->h($action) . '" class="form-horizontal">';
+        $html .= '<div class="panel"><div class="panel-heading"><i class="icon-shopping-cart"></i> Página del mostrador</div>';
+        $html .= '<p>Una página aparte donde el cliente compra como en la carnicería: el carnicero le atiende, toca una pieza, se la pesa en la báscula y la echa a la bolsa, que es el carrito de la tienda. Usa los mismos productos por piezas, los mismos precios y los mismos consejos.</p>';
+
+        $html .= '<div class="form-group"><label class="control-label col-lg-3">Estado</label><div class="col-lg-7"><select name="JRM_COUNTER_MODE">';
+        foreach ([0 => 'Cerrado', 1 => 'Solo vista previa (con el enlace secreto)', 2 => 'Abierto a todos'] as $v => $l) {
+            $html .= '<option value="' . $v . '"' . ($mode === $v ? ' selected' : '') . '>' . $this->h($l) . '</option>';
+        }
+        $html .= '</select><p class="help-block">Con "Solo vista previa" puedes probarlo con un producto sin que lo vean los clientes.</p></div></div>';
+
+        $html .= '<div class="form-group"><label class="control-label col-lg-3">Enlaces</label><div class="col-lg-7">';
+        $html .= '<p><strong>Vista previa:</strong> <a href="' . $this->h($prev) . '" target="_blank" rel="noopener">' . $this->h($prev) . '</a>'
+            . ' <a class="btn btn-default btn-xs" href="' . $this->h($this->adminUrl(['jrm_tab' => 'mostrador', 'jrm_counter_newkey' => 1])) . '">Cambiar enlace</a></p>';
+        $html .= '<p><strong>Para los clientes:</strong> ' . ($mode === 2 ? '<a href="' . $this->h($pub) . '" target="_blank" rel="noopener">' . $this->h($pub) . '</a>' : '<span class="text-muted">' . $this->h($pub) . ' (todavía cerrado)</span>') . '</p>';
+        $html .= '<p class="help-block">Ponlo en el menú de la tienda o en un banner. Si la dirección corta da error, entra en Preferencias &gt; Tráfico y SEO y guarda sin cambiar nada para que la tienda la apunte.</p></div></div>';
+
+        $html .= $txt('JRM_COUNTER_SLUG', 'Dirección', 'Lo que va después del dominio. Ej: mostrador', 64);
+        $html .= $txt('JRM_COUNTER_TITLE', 'Título de la página', '', 128);
+        $html .= $txt('JRM_COUNTER_META', 'Texto para Google', 'La descripción que sale en los buscadores.', 255);
+        $html .= '</div>';
+
+        // Carnicero
+        $img = self::counterImgUrl(Configuration::get('JRM_COUNTER_IMG'));
+        $html .= '<div class="panel"><div class="panel-heading"><i class="icon-user"></i> El carnicero</div>';
+        $html .= $txt('JRM_COUNTER_NAME', 'Nombre', 'Ej: Pepe. Vacío = no dice su nombre y sale "' . $this->h(Configuration::get('JRM_ASSISTANT_NAME')) . '".', 40);
+        $html .= $txt('JRM_COUNTER_ASK', 'Lo que pregunta al saludar', 'Delante va "¡Buenos días!", "¡Buenas tardes!" o "¡Buenas noches!" según la hora.', 120);
+        $html .= '<div class="form-group"><label class="control-label col-lg-3">Imagen</label><div class="col-lg-7">';
+        if ($img) {
+            $html .= '<p><img src="' . $this->h($img) . '" alt="" style="max-height:120px;max-width:200px;background:#f4efe6;border-radius:6px;padding:4px"></p>'
+                . '<p><label style="font-weight:normal"><input type="checkbox" name="jrm_counter_img_drop" value="1"> Quitar la imagen y volver al carnicero dibujado</label></p>';
+        }
+        $html .= '<input type="file" name="jrm_counter_img" accept=".jpg,.jpeg,.png,.gif,.webp">';
+        $html .= '<p class="help-block">PNG, GIF o WebP (también animados), hasta 5 MB. Mejor con fondo transparente y de cintura para arriba: el mostrador le tapa la parte de abajo. Sin imagen sale un carnicero dibujado.</p></div></div>';
+        $html .= '</div>';
+
+        // Productos de la vitrina
+        $rows = $this->counterProducts();
+        $html .= '<div class="panel"><div class="panel-heading"><i class="icon-th"></i> Lo que sale en la vitrina</div>';
+        if (!$rows) {
+            $html .= '<p class="alert alert-info">Todavía no hay productos por piezas. Añádelos en la pestaña Productos y saldrán aquí.</p>';
+        } else {
+            $html .= '<p class="help-block">Solo pueden salir los productos por piezas activos. Sus packs activos salen solos al lado. La foto es la de portada del producto, salvo que subas otra solo para el mostrador (por ejemplo la pieza recortada, sin fondo).</p>';
+            $html .= '<div class="table-responsive"><table class="table"><thead><tr><th>En la vitrina</th><th>Orden</th><th>Producto</th><th>Foto en el mostrador</th><th>Cambiar foto</th></tr></thead><tbody>';
+            foreach ($rows as $r) {
+                $id = (int) $r['id_jrm_product'];
+                $own = self::counterImgUrl($r['counter_img']);
+                $shown = $own ?: $this->productCoverUrl((int) $r['id_product']);
+                $html .= '<tr><td><input type="checkbox" name="jrm_counter[' . $id . ']" value="1"' . ((int) $r['counter'] ? ' checked' : '') . '>'
+                    . ((int) $r['active'] ? '' : ' <span class="label label-default">Inactivo</span>') . '</td>'
+                    . '<td><input type="text" class="fixed-width-xs" name="jrm_counter_pos[' . $id . ']" value="' . (int) $r['counter_pos'] . '"></td>'
+                    . '<td>' . $this->h($this->productLabel($r['id_product'])) . '</td>'
+                    . '<td>' . ($shown ? '<img src="' . $this->h($shown) . '" alt="" style="height:56px;border-radius:4px">' : '<span class="text-muted">Dibujo</span>')
+                    . ($own ? '<br><label style="font-weight:normal"><input type="checkbox" name="jrm_counter_img_drop_p[' . $id . ']" value="1"> Volver a la de la ficha</label>' : '') . '</td>'
+                    . '<td><input type="file" name="jrm_counter_img_' . $id . '" accept=".jpg,.jpeg,.png,.gif,.webp"></td></tr>';
+            }
+            $html .= '</tbody></table></div>';
+        }
+        $html .= '<div class="panel-footer"><button type="submit" name="submitJrmCounter" value="1" class="btn btn-default pull-right"><i class="process-icon-save"></i> Guardar</button></div></div>';
+        $html .= '<p class="help-block">Lo que pregunta y aconseja el carnicero sale de las pestañas Ocasiones, Cortes, Productos y Preguntas (o del Excel).</p>';
+
+        return $html . '</form>';
+    }
+
+    protected function processCounter()
+    {
+        $errors = [];
+        $mode = (int) Tools::getValue('JRM_COUNTER_MODE');
+        Configuration::updateValue('JRM_COUNTER_MODE', in_array($mode, [0, 1, 2], true) ? $mode : 0);
+        $slug = Tools::str2url((string) Tools::getValue('JRM_COUNTER_SLUG'));
+        Configuration::updateValue('JRM_COUNTER_SLUG', $slug !== '' ? $slug : 'mostrador');
+        foreach (['JRM_COUNTER_TITLE', 'JRM_COUNTER_META', 'JRM_COUNTER_NAME', 'JRM_COUNTER_ASK'] as $k) {
+            Configuration::updateValue($k, trim(strip_tags((string) Tools::getValue($k))));
+        }
+        if (trim((string) Configuration::get('JRM_COUNTER_TITLE')) === '') {
+            Configuration::updateValue('JRM_COUNTER_TITLE', 'El mostrador');
+        }
+        if (trim((string) Configuration::get('JRM_COUNTER_ASK')) === '') {
+            Configuration::updateValue('JRM_COUNTER_ASK', '¿Qué te pongo hoy?');
+        }
+
+        $old = (string) Configuration::get('JRM_COUNTER_IMG');
+        try {
+            $new = $this->saveCounterUpload('jrm_counter_img', 'carnicero', $old);
+            if ($new !== '') {
+                Configuration::updateValue('JRM_COUNTER_IMG', $new);
+            } elseif (Tools::getValue('jrm_counter_img_drop')) {
+                $this->dropCounterImg($old);
+                Configuration::updateValue('JRM_COUNTER_IMG', '');
+            }
+        } catch (Exception $e) {
+            $errors[] = $e->getMessage();
+        }
+
+        $on = (array) Tools::getValue('jrm_counter', []);
+        $pos = (array) Tools::getValue('jrm_counter_pos', []);
+        $dropP = (array) Tools::getValue('jrm_counter_img_drop_p', []);
+        foreach ($this->counterProducts() as $r) {
+            $id = (int) $r['id_jrm_product'];
+            $data = ['counter' => !empty($on[$id]) ? 1 : 0, 'counter_pos' => isset($pos[$id]) ? (int) $pos[$id] : (int) $r['counter_pos']];
+            try {
+                $new = $this->saveCounterUpload('jrm_counter_img_' . $id, 'producto-' . (int) $r['id_product'], $r['counter_img']);
+                if ($new !== '') {
+                    $data['counter_img'] = pSQL($new);
+                } elseif (!empty($dropP[$id])) {
+                    $this->dropCounterImg($r['counter_img']);
+                    $data['counter_img'] = '';
+                }
+            } catch (Exception $e) {
+                $errors[] = $e->getMessage();
+            }
+            Db::getInstance()->update('josramostrador_product', $data, '`id_jrm_product` = ' . $id);
+        }
+        if ($errors) {
+            return $this->displayError('Guardado, pero con avisos:<br>' . implode('<br>', array_map([$this, 'h'], $errors)));
+        }
+
+        return $this->displayConfirmation('Mostrador guardado.');
+    }
+
+    /** Foto de portada del producto para la vitrina ('' si no tiene) */
+    public function productCoverUrl($idProduct)
+    {
+        $idLang = (int) $this->context->language->id;
+        $cover = Product::getCover((int) $idProduct);
+        if (!$cover || empty($cover['id_image'])) {
+            return '';
+        }
+        $rewrite = Db::getInstance()->getValue('SELECT `link_rewrite` FROM `' . _DB_PREFIX_ . 'product_lang` WHERE `id_product` = ' . (int) $idProduct
+            . ' AND `id_lang` = ' . $idLang . ' AND `id_shop` = ' . (int) $this->context->shop->id);
+        $type = method_exists('ImageType', 'getFormattedName') ? ImageType::getFormattedName('home') : 'home_default';
+
+        return $this->context->link->getImageLink($rewrite ?: 'producto', (int) $cover['id_image'], $type);
+    }
+
+    /** La bolsa del mostrador: el carrito de la tienda en líneas sencillas */
+    public function counterCart()
+    {
+        $cart = $this->context->cart;
+        $out = ['lines' => [], 'total' => 0, 'count' => 0, 'free' => 0, 'freeLeft' => 0];
+        $free = (float) Configuration::get('PS_SHIPPING_FREE_PRICE');
+        if ($free > 0 && isset($this->context->currency->id)) {
+            $free = (float) Tools::convertPrice($free, $this->context->currency);
+        }
+        $out['free'] = round($free, 2);
+        if (!$cart || !Validate::isLoadedObject($cart)) {
+            $out['freeLeft'] = $out['free'];
+
+            return $out;
+        }
+        $vacId = JrmCatalog::vacuumProductId(false);
+        foreach ($cart->getProducts(true) as $p) {
+            $isVac = (int) $p['id_product'] === $vacId;
+            $out['lines'][] = [
+                'id' => (int) $p['id_product'],
+                'ipa' => (int) $p['id_product_attribute'],
+                'name' => (string) $p['name'],
+                'attr' => isset($p['attributes_small']) ? (string) $p['attributes_small'] : '',
+                'qty' => (int) $p['cart_quantity'],
+                'total' => round((float) $p['total_wt'], 2),
+                'vac' => $isVac ? 1 : 0,
+            ];
+            if (!$isVac) {
+                $out['count'] += (int) $p['cart_quantity'];
+            }
+        }
+        $out['total'] = round((float) $cart->getOrderTotal(true, Cart::ONLY_PRODUCTS), 2);
+        $out['freeLeft'] = $out['free'] > 0 ? max(0, round($out['free'] - $out['total'], 2)) : 0;
+
+        return $out;
+    }
+
+    /** Todo lo que necesita la página del mostrador */
+    public function buildCounterData()
+    {
+        $idLang = (int) $this->context->language->id;
+        $rows = (array) Db::getInstance()->executeS('SELECT jp.* FROM `' . _DB_PREFIX_ . 'josramostrador_product` jp
+            INNER JOIN `' . _DB_PREFIX_ . 'product` p ON (p.`id_product` = jp.`id_product` AND p.`active` = 1)
+            WHERE jp.`active` = 1 AND jp.`counter` = 1 ORDER BY jp.`counter_pos` ASC, jp.`id_jrm_product` ASC');
+        $items = [];
+        $packs = [];
+        $base = null;
+        foreach ($rows as $r) {
+            $d = $this->buildFrontData((int) $r['id_product']);
+            if (!$d) {
+                continue;
+            }
+            if ($base === null) {
+                $base = $d;
+            }
+            $img = self::counterImgUrl($r['counter_img']) ?: $this->productCoverUrl((int) $r['id_product']);
+            $sizes = [];
+            foreach ($d['sizes'] as $s) {
+                $sizes[] = ['g' => $s['g'], 'ipa' => $s['ipa'], 'label' => $s['label'], 'price' => $s['price'], 'available' => $s['available'], 'stock' => $s['stock']];
+            }
+            $items[] = [
+                'id' => (int) $r['id_product'],
+                'name' => $d['name'],
+                'priceKg' => $d['priceKg'],
+                'sizes' => $sizes,
+                'defaultSize' => $d['defaultSize'],
+                'quick' => $d['quick'],
+                'vacuum' => $d['vacuum'] ? (float) $d['vacuum']['price'] : 0,
+                'profile' => $d['profile'],
+                'info' => $d['info'],
+                'tips' => $d['tips'],
+                'img' => $img,
+                'own' => self::counterImgUrl($r['counter_img']) ? 1 : 0,
+                'url' => $this->context->link->getProductLink((int) $r['id_product']),
+            ];
+            foreach ($d['packs'] as $pk) {
+                $packs[] = [
+                    'id' => $pk['id'],
+                    'name' => $pk['name'],
+                    'price' => $pk['price'],
+                    'regular' => $pk['regular'],
+                    'pieces' => $pk['pieces'],
+                    'g' => $pk['g'],
+                    'of' => (int) $r['id_product'],
+                    'img' => $this->productCoverUrl($pk['id']),
+                    'url' => $pk['url'],
+                ];
+            }
+        }
+
+        $faq = [];
+        foreach ((array) Db::getInstance()->executeS('SELECT `question`, `answer` FROM `' . _DB_PREFIX_ . 'josramostrador_faq`
+            WHERE `answer` IS NOT NULL AND `answer` <> \'\' ORDER BY `id_faq`') as $f) {
+            $faq[] = ['q' => $f['question'], 'a' => $f['answer']];
+        }
+        $occasions = [];
+        foreach (JrmData::getAll('occasion') as $o) {
+            if ((int) $o['active']) {
+                $occasions[] = ['name' => $o['name'], 'm' => (float) $o['multiplier']];
+            }
+        }
+        if (!$occasions) {
+            $occasions[] = ['name' => 'Comida normal', 'm' => 1];
+        }
+        $name = trim((string) Configuration::get('JRM_COUNTER_NAME'));
+
+        return [
+            'items' => $items,
+            'packs' => $packs,
+            'faq' => $faq,
+            'occasions' => $occasions,
+            'child' => (float) Configuration::get('JRM_CHILD_FACTOR'),
+            'tolerance' => (int) Configuration::get('JRM_TOLERANCE'),
+            'butcher' => [
+                'name' => $name,
+                'label' => $name !== '' ? $name : (string) Configuration::get('JRM_ASSISTANT_NAME'),
+                'ask' => (string) Configuration::get('JRM_COUNTER_ASK'),
+                'img' => self::counterImgUrl(Configuration::get('JRM_COUNTER_IMG')),
+                'phones' => (string) Configuration::get('JRM_PHONES'),
+            ],
+            'cart' => $this->counterCart(),
+            'currency' => $base ? $base['currency'] : $this->context->currency->iso_code,
+            'locale' => $base ? $base['locale'] : 'es-ES',
+            'api' => $this->context->link->getModuleLink($this->name, 'api', [], true),
+            'cartUrl' => $this->context->link->getPageLink('cart', true),
+            'cartPage' => $this->context->link->getPageLink('cart', true, null, ['action' => 'show']),
+            'orderUrl' => $this->context->link->getPageLink('order', true),
+            'homeUrl' => $this->context->link->getPageLink('index', true),
+            'token' => Tools::getToken(false),
+        ];
+    }
+
     /* ---------------- Estadísticas ---------------- */
 
     protected function renderStats()
@@ -894,6 +1305,7 @@ class Josramostrador extends Module
             'view' => 'Visitas a fichas por piezas', 'size' => 'Eligen un tamaño', 'qty' => 'Usan las cantidades rápidas', 'vacuum' => 'Eligen envasado al vacío',
             'pack' => 'Añaden un pack', 'calc' => 'Abren la calculadora', 'chat' => 'Abren el asistente', 'chat_end' => 'Llegan a la recomendación del asistente',
             'add' => 'Añaden piezas al carrito', 'ship' => 'Calculan los portes', 'kilo_link' => 'Pasan de la ficha por kilos a la de piezas',
+            'counter_view' => 'Visitas al mostrador', 'counter_chat' => 'Piden consejo al carnicero del mostrador', 'counter_add' => 'Añaden desde el mostrador',
         ];
         $counts = [];
         foreach ((array) $db->executeS('SELECT `event`, COUNT(*) n FROM `' . $p . 'josramostrador_stat` WHERE `date_add` >= \'' . pSQL($since) . '\' GROUP BY `event`') as $r) {
@@ -907,7 +1319,7 @@ class Josramostrador extends Module
         $views = isset($counts['view']) ? $counts['view'] : 0;
         foreach ($names as $k => $label) {
             $n = isset($counts[$k]) ? $counts[$k] : 0;
-            $pct = ($views && $k !== 'view' && $k !== 'kilo_link') ? ' <span class="text-muted">(' . round($n * 100 / $views) . ' % de las visitas)</span>' : '';
+            $pct = ($views && !in_array($k, ['view', 'kilo_link', 'counter_view', 'counter_chat', 'counter_add'], true)) ? ' <span class="text-muted">(' . round($n * 100 / $views) . ' % de las visitas)</span>' : '';
             $html .= '<tr><td>' . $this->h($label) . '</td><td class="text-right"><strong>' . $n . '</strong>' . $pct . '</td></tr>';
         }
         $html .= '</tbody></table></div>';

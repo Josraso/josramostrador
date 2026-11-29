@@ -136,6 +136,9 @@ class JrmData
                 `info` TEXT NULL,
                 `kilo_products` VARCHAR(255) NOT NULL DEFAULT \'\',
                 `active` TINYINT(1) NOT NULL DEFAULT 1,
+                `counter` TINYINT(1) NOT NULL DEFAULT 1,
+                `counter_pos` INT NOT NULL DEFAULT 0,
+                `counter_img` VARCHAR(64) NOT NULL DEFAULT \'\',
                 PRIMARY KEY (`id_jrm_product`),
                 UNIQUE KEY `id_product` (`id_product`)
             ) ' . $e,
@@ -201,6 +204,9 @@ class JrmData
             ],
             'josramostrador_product' => [
                 'kilo_products' => 'VARCHAR(255) NOT NULL DEFAULT \'\'',
+                'counter' => 'TINYINT(1) NOT NULL DEFAULT 1',
+                'counter_pos' => 'INT NOT NULL DEFAULT 0',
+                'counter_img' => 'VARCHAR(64) NOT NULL DEFAULT \'\'',
             ],
         ];
         foreach ($cols as $table => $defs) {
@@ -369,7 +375,7 @@ class JrmData
 
     public static function logStat($idProduct, $event, $label = '')
     {
-        $allowed = ['view', 'size', 'qty', 'pack', 'vacuum', 'calc', 'chat', 'chat_end', 'add', 'ship', 'kilo_link'];
+        $allowed = ['view', 'size', 'qty', 'pack', 'vacuum', 'calc', 'chat', 'chat_end', 'add', 'ship', 'kilo_link', 'counter_view', 'counter_add', 'counter_chat'];
         if (!in_array($event, $allowed, true)) {
             return false;
         }

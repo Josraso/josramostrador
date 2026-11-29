@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.0 - 2026-11-29
+
+- Página del mostrador (/mostrador): el carnicero saluda y atiende, la vitrina enseña las piezas, la báscula las pesa con su etiqueta y caen en la bolsa, que es el carrito de la tienda.
+- Va dentro de la plantilla de la tienda, a todo lo ancho, con "Volver a la tienda" arriba y en la barra de la báscula, que se queda a la vista.
+- Nueva pestaña Mostrador: cerrado, solo vista previa con enlace secreto o abierto a todos; dirección, título y texto para Google; nombre, saludo e imagen del carnicero (vale GIF o WebP animado); qué productos salen, en qué orden y con qué foto.
+- El carnicero usa lo que ya hay en el módulo: ocasiones, comensales, lo que hay que saber de cada producto y preguntas frecuentes. Mismo cálculo que la calculadora de la ficha.
+- Móvil: piezas de tres en tres, sin desplazar de lado.
+- Estadísticas: visitas al mostrador, consejos pedidos y lo que se añade desde ahí.
+
 ## 1.1.0 - 2026-11-29
 
 - Precio exacto por kilo: cada pieza vale €/kg × peso anunciado (1 kg a 10 € = 10 €, 2 kg = 20 €). El margen de gramos del corte solo cuenta para el peso de envío.

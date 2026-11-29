@@ -2,7 +2,7 @@
 <module>
     <name>josramostrador</name>
     <displayName><![CDATA[Mostrador por piezas]]></displayName>
-    <version><![CDATA[1.1.0]]></version>
+    <version><![CDATA[1.2.0]]></version>
     <description><![CDATA[Venta por piezas con precio cerrado: tamaño y número de piezas, envasado, portes a la provincia, calculadora por comensales y asistente de mostrador.]]></description>
     <author><![CDATA[josra]]></author>
     <tab><![CDATA[front_office_features]]></tab>

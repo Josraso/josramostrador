@@ -1,6 +1,6 @@
 <?php
 /**
- * josramostrador - peticiones de la ficha: portes, envasado al vacío y estadísticas.
+ * josramostrador - peticiones de la ficha y del mostrador: portes, envasado al vacío, bolsa y estadísticas.
  *
  * @author josra
  */
@@ -43,6 +43,12 @@ class JosramostradorApiModuleFrontController extends ModuleFrontController
                 case 'vacuum':
                     $this->vacuum();
                     break;
+                case 'cart':
+                    $this->json(['ok' => true, 'cart' => $this->module->counterCart()]);
+                    break;
+                case 'remove':
+                    $this->remove();
+                    break;
                 case 'stat':
                     JrmData::logStat((int) Tools::getValue('id_product'), (string) Tools::getValue('event'), (string) Tools::getValue('label'));
                     $this->json(['ok' => true]);
@@ -75,6 +81,23 @@ class JosramostradorApiModuleFrontController extends ModuleFrontController
             $res['error'] = 'Ahora mismo no hay transportista para ese destino o ese peso. Pregúntanos y lo vemos.';
         }
         $this->json($res);
+    }
+
+    /** Quita una línea de la bolsa del mostrador; el envasado al vacío de esas piezas se ajusta solo */
+    protected function remove()
+    {
+        $cart = $this->context->cart;
+        if (!$cart || !Validate::isLoadedObject($cart)) {
+            $this->json(['ok' => false, 'error' => 'No encontramos tu carrito. Recarga la página.']);
+        }
+        $idProduct = (int) Tools::getValue('id_product');
+        $ipa = (int) Tools::getValue('ipa');
+        if (!$idProduct || $idProduct === JrmCatalog::vacuumProductId(false)) {
+            $this->json(['ok' => false, 'error' => 'El envasado se quita solo al quitar sus piezas.']);
+        }
+        $cart->deleteProduct($idProduct, $ipa);
+        JrmCatalog::syncVacuum($cart, true);
+        $this->json(['ok' => true, 'cart' => $this->module->counterCart()]);
     }
 
     protected function vacuum()
