@@ -175,6 +175,17 @@ class JrmData
                 PRIMARY KEY (`id_stat`),
                 KEY `date_add` (`date_add`)
             ) ' . $e,
+            $p . 'josramostrador_survey' => 'CREATE TABLE IF NOT EXISTS `' . $p . 'josramostrador_survey` (
+                `id_survey` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                `token` VARCHAR(40) NOT NULL DEFAULT \'\',
+                `name` VARCHAR(128) NOT NULL DEFAULT \'\',
+                `data` MEDIUMTEXT NULL,
+                `done` TINYINT(1) NOT NULL DEFAULT 0,
+                `date_add` DATETIME NOT NULL,
+                `date_upd` DATETIME NOT NULL,
+                PRIMARY KEY (`id_survey`),
+                UNIQUE KEY `token` (`token`)
+            ) ' . $e,
             $p . 'josramostrador_cart_vac' => 'CREATE TABLE IF NOT EXISTS `' . $p . 'josramostrador_cart_vac` (
                 `id_cart` INT UNSIGNED NOT NULL,
                 `id_product` INT UNSIGNED NOT NULL,

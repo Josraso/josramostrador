@@ -40,59 +40,71 @@ class JrmExcel
     public static function export()
     {
         $idLang = (int) Configuration::get('PS_LANG_DEFAULT');
-        $sheets = [];
         $yesno = function ($v) {
             return (int) $v ? 'Sí' : 'No';
         };
-
-        $rows = [1 => ['Cuestionario de josramostrador'], 2 => ['Rellena las celdas amarillas y súbelo en la pestaña Excel del módulo. Pesos en gramos, precios en euros con IVA.'], 4 => ['Pregunta', 'Tu respuesta', 'Explicación']];
-        $r = 5;
+        $d = ['shop' => [], 'profiles' => [], 'occasions' => [], 'products' => [], 'packs' => [], 'faq' => []];
         foreach (self::shopQuestions() as $q) {
             $v = Configuration::get($q[1]);
-            $rows[$r++] = [$q[0], $q[2] === 'text' ? (string) $v : (float) $v, $q[3]];
+            $d['shop'][$q[1]] = $q[2] === 'text' ? (string) $v : (float) $v;
         }
-        $sheets['Tienda'] = ['rows' => $rows, 'widths' => [58, 42, 60], 'header' => 4, 'title' => 1, 'fill' => [2]];
-
-        $rows = [1 => ['Cortes (perfiles)'], 2 => ['Una fila por cada tipo de corte. Vale para todos los productos de ese corte.'], 4 => self::profileCols()];
-        $r = 5;
         foreach (JrmData::getAll('profile') as $p) {
-            $rows[$r++] = [$p['name'], $p['singular'], $p['plural'], $p['sizes'], $p['size_labels'], $yesno($p['has_bone']), (int) $p['yield_pct'], (int) $p['margin_g'], (int) $p['g_person'],
+            $d['profiles'][] = [$p['name'], $p['singular'], $p['plural'], $p['sizes'], $p['size_labels'], $yesno($p['has_bone']), (int) $p['yield_pct'], (int) $p['margin_g'], (int) $p['g_person'],
                 $p['tip_brasa'], $p['tip_plancha'], $p['tip_sarten'], $p['tip_horno'], $p['notes'], ];
         }
-        $sheets['Cortes'] = ['rows' => $rows, 'widths' => [16, 14, 14, 18, 20, 10, 12, 12, 16, 36, 30, 30, 30, 34], 'header' => 4, 'title' => 1];
-
-        $rows = [1 => ['Ocasiones'], 2 => ['El multiplicador ajusta los gramos por adulto: 1,2 = un 20 % más que en una comida normal.'], 4 => ['Ocasión', 'Multiplicador', '¿La usas?']];
-        $r = 5;
         foreach (JrmData::getAll('occasion') as $o) {
-            $rows[$r++] = [$o['name'], (float) $o['multiplier'], $yesno($o['active'])];
+            $d['occasions'][] = [$o['name'], (float) $o['multiplier'], $yesno($o['active'])];
         }
-        $sheets['Ocasiones'] = ['rows' => $rows, 'widths' => [30, 14, 12], 'header' => 4, 'title' => 1];
-
         $profiles = [];
         foreach (JrmData::getAll('profile') as $p) {
             $profiles[(int) $p['id_profile']] = $p['name'];
         }
-        $rows = [1 => ['Productos'], 2 => ['Los productos que se venden por piezas. El corte tiene que ser uno de la hoja Cortes.'], 4 => self::productCols()];
-        $r = 5;
         foreach (JrmData::getAll('product') as $p) {
-            $rows[$r++] = [Product::getProductName((int) $p['id_product'], null, $idLang), (string) Db::getInstance()->getValue('SELECT `reference` FROM `' . _DB_PREFIX_ . 'product` WHERE `id_product` = ' . (int) $p['id_product']),
+            $d['products'][] = [Product::getProductName((int) $p['id_product'], null, $idLang), (string) Db::getInstance()->getValue('SELECT `reference` FROM `' . _DB_PREFIX_ . 'product` WHERE `id_product` = ' . (int) $p['id_product']),
                 isset($profiles[(int) $p['id_profile']]) ? $profiles[(int) $p['id_profile']] : '', $p['sizes'], (float) $p['price_kg'], $yesno($p['vacuum']), $p['quick_qty'], $p['info'], (int) $p['id_product'], ];
         }
-        $sheets['Productos'] = ['rows' => $rows, 'widths' => [32, 14, 16, 22, 14, 12, 16, 44, 12], 'header' => 4, 'title' => 1];
-
-        $rows = [1 => ['Packs comerciales'], 2 => ['Ofertas cerradas con precio propio: "2 chuletones de 1 kg", "10 entrecots de 200 g".'], 4 => ['Nombre del pack (como lo ve el cliente)', 'Producto', 'Nº de piezas', 'Tamaño de cada pieza (g)', 'Precio del pack (€)', 'Foto (nombre del archivo)', 'Notas']];
-        $r = 5;
         foreach (JrmData::getAll('pack') as $p) {
-            $rows[$r++] = [$p['name'], Product::getProductName((int) $p['id_product'], null, $idLang), (int) $p['pieces'], (int) $p['size_g'], (float) $p['price'], '', ''];
+            $d['packs'][] = [$p['name'], Product::getProductName((int) $p['id_product'], null, $idLang), (int) $p['pieces'], (int) $p['size_g'], (float) $p['price'], '', ''];
         }
-        $sheets['Packs'] = ['rows' => $rows, 'widths' => [34, 30, 12, 16, 16, 24, 30], 'header' => 4, 'title' => 1];
-
-        $rows = [1 => ['Preguntas frecuentes'], 2 => ['Lo que más te preguntan los clientes y cómo lo contestas. El asistente lo usa tal cual.'], 4 => ['Pregunta del cliente', 'Tu respuesta', '¿Para qué corte? (o Todos)']];
-        $r = 5;
         foreach (JrmData::getAll('faq') as $f) {
-            $rows[$r++] = [$f['question'], (string) $f['answer'], (int) $f['id_profile'] && isset($profiles[(int) $f['id_profile']]) ? $profiles[(int) $f['id_profile']] : 'Todos'];
+            $d['faq'][] = [$f['question'], (string) $f['answer'], (int) $f['id_profile'] && isset($profiles[(int) $f['id_profile']]) ? $profiles[(int) $f['id_profile']] : 'Todos'];
         }
-        $sheets['Preguntas frecuentes'] = ['rows' => $rows, 'widths' => [50, 70, 22], 'header' => 4, 'title' => 1];
+
+        return self::writeBook($d);
+    }
+
+    /** Escribe el cuestionario con el formato de siempre a partir de las filas de cada hoja */
+    public static function writeBook(array $d)
+    {
+        $sheets = [];
+        $rows = [1 => ['Cuestionario de josramostrador'], 2 => ['Rellena las celdas amarillas y súbelo en la pestaña Excel del módulo. Pesos en gramos, precios en euros con IVA.'], 4 => ['Pregunta', 'Tu respuesta', 'Explicación']];
+        $r = 5;
+        foreach (self::shopQuestions() as $q) {
+            $rows[$r++] = [$q[0], isset($d['shop'][$q[1]]) ? $d['shop'][$q[1]] : '', $q[3]];
+        }
+        $sheets['Tienda'] = ['rows' => $rows, 'widths' => [58, 42, 60], 'header' => 4, 'title' => 1, 'fill' => [2]];
+
+        $table = function ($title, $help, array $cols, array $data) {
+            $rows = [1 => [$title], 2 => [$help], 4 => $cols];
+            $r = 5;
+            foreach ($data as $row) {
+                $rows[$r++] = array_values($row);
+            }
+
+            return $rows;
+        };
+        $sheets['Cortes'] = ['rows' => $table('Cortes (perfiles)', 'Una fila por cada tipo de corte. Vale para todos los productos de ese corte.', self::profileCols(), $d['profiles']),
+            'widths' => [16, 14, 14, 18, 20, 10, 12, 12, 16, 36, 30, 30, 30, 34], 'header' => 4, 'title' => 1, ];
+        $sheets['Ocasiones'] = ['rows' => $table('Ocasiones', 'El multiplicador ajusta los gramos por adulto: 1,2 = un 20 % más que en una comida normal.', ['Ocasión', 'Multiplicador', '¿La usas?'], $d['occasions']),
+            'widths' => [30, 14, 12], 'header' => 4, 'title' => 1, ];
+        $sheets['Productos'] = ['rows' => $table('Productos', 'Los productos que se venden por piezas. El corte tiene que ser uno de la hoja Cortes.', self::productCols(), $d['products']),
+            'widths' => [32, 14, 16, 22, 14, 12, 16, 44, 12], 'header' => 4, 'title' => 1, ];
+        $sheets['Packs'] = ['rows' => $table('Packs comerciales', 'Ofertas cerradas con precio propio: "2 chuletones de 1 kg", "10 entrecots de 200 g".',
+            ['Nombre del pack (como lo ve el cliente)', 'Producto', 'Nº de piezas', 'Tamaño de cada pieza (g)', 'Precio del pack (€)', 'Foto (nombre del archivo)', 'Notas'], $d['packs']),
+            'widths' => [34, 30, 12, 16, 16, 24, 30], 'header' => 4, 'title' => 1, ];
+        $sheets['Preguntas frecuentes'] = ['rows' => $table('Preguntas frecuentes', 'Lo que más te preguntan los clientes y cómo lo contestas. El asistente lo usa tal cual.',
+            ['Pregunta del cliente', 'Tu respuesta', '¿Para qué corte? (o Todos)'], $d['faq']),
+            'widths' => [50, 70, 22], 'header' => 4, 'title' => 1, ];
 
         $tmp = tempnam(_PS_CACHE_DIR_, 'jrm');
         @unlink($tmp);
@@ -100,6 +112,107 @@ class JrmExcel
         JrmXlsx::write($file, $sheets);
 
         return $file;
+    }
+
+    /**
+     * Pasa las respuestas del cuestionario web al mismo Excel. Lo que el carnicero no ha contestado
+     * se deja vacío, y el importador lo salta.
+     */
+    public static function surveyBook(array $s)
+    {
+        $idLang = (int) Configuration::get('PS_LANG_DEFAULT');
+        $num = function ($v) {
+            return is_numeric($v) ? (float) $v : (float) str_replace(',', '.', (string) $v);
+        };
+        $txt = function ($v) {
+            return trim(strip_tags((string) $v));
+        };
+        $d = ['shop' => [], 'profiles' => [], 'occasions' => [], 'products' => [], 'packs' => [], 'faq' => []];
+        $shop = isset($s['shop']) && is_array($s['shop']) ? $s['shop'] : [];
+        if (!empty($shop['phones'])) {
+            $d['shop']['JRM_PHONES'] = $txt($shop['phones']);
+        }
+        if (isset($shop['vacPrice']) && $num($shop['vacPrice']) > 0) {
+            $d['shop']['JRM_VACUUM_PRICE'] = $num($shop['vacPrice']);
+        }
+        if (isset($shop['tolerance']) && (int) $shop['tolerance'] > 0) {
+            $d['shop']['JRM_TOLERANCE'] = (int) $shop['tolerance'];
+        }
+        if (!empty($shop['notice'])) {
+            $d['shop']['JRM_SHIP_NOTICE'] = $txt($shop['notice']);
+        }
+        if (isset($s['child']) && $num($s['child']) > 0) {
+            $d['shop']['JRM_CHILD_FACTOR'] = $num($s['child']);
+        }
+
+        foreach ((isset($s['meats']) && is_array($s['meats']) ? $s['meats'] : []) as $m) {
+            $name = $txt(isset($m['name']) ? $m['name'] : '');
+            if ($name === '') {
+                continue;
+            }
+            $sizes = [];
+            foreach ((isset($m['sizes']) && is_array($m['sizes']) ? $m['sizes'] : []) as $z) {
+                if (isset($z['mode']) && $z['mode'] === 'g') {
+                    $g = isset($z['g']) ? (int) round($num($z['g'])) : 0;
+                } else {
+                    // "De 1 kg saco 4": cada pieza pesa 1000 / 4, redondeado a 5 g
+                    $ref = isset($z['ref']) && $num($z['ref']) > 0 ? $num($z['ref']) : 1000;
+                    $n = isset($z['n']) ? max(1, (int) $z['n']) : 1;
+                    $g = (int) (round($ref / $n / 5) * 5);
+                }
+                if ($g > 0) {
+                    $sizes[$g] = $txt(isset($z['label']) ? $z['label'] : '');
+                }
+            }
+            ksort($sizes);
+            $labels = array_values($sizes);
+            $hasLabels = count(array_filter($labels, 'strlen')) > 0;
+            $tips = isset($m['tips']) && is_array($m['tips']) ? $m['tips'] : [];
+            $singular = $txt(isset($m['singular']) ? $m['singular'] : '');
+            $bone = !empty($m['bone']);
+            $d['profiles'][] = [
+                $name, $singular, $txt(isset($m['plural']) ? $m['plural'] : ''),
+                implode(', ', array_keys($sizes)), $hasLabels ? implode(', ', $labels) : '',
+                $bone ? 'Sí' : 'No',
+                $bone ? max(1, min(100, 100 - (int) (isset($m['bonePct']) ? $m['bonePct'] : 0))) : 100,
+                isset($m['margin']) ? (int) $m['margin'] : '',
+                isset($m['gPerson']) ? (int) $m['gPerson'] : '',
+                $txt(isset($tips['brasa']) ? $tips['brasa'] : ''), $txt(isset($tips['plancha']) ? $tips['plancha'] : ''),
+                $txt(isset($tips['sarten']) ? $tips['sarten'] : ''), $txt(isset($tips['horno']) ? $tips['horno'] : ''),
+                $txt(isset($m['notes']) ? $m['notes'] : ''),
+            ];
+            $idProduct = isset($m['idProduct']) ? (int) $m['idProduct'] : 0;
+            $productName = $idProduct ? (string) Product::getProductName($idProduct, null, $idLang) : '';
+            if ($productName === '') {
+                $productName = $name;
+                $idProduct = 0;
+            }
+            $price = isset($m['price']) ? $num($m['price']) : 0;
+            $d['products'][] = [$productName, '', $name, implode(', ', array_keys($sizes)), $price > 0 ? $price : '',
+                isset($m['vac']) ? (!empty($m['vac']) ? 'Sí' : 'No') : '', '', $txt(isset($m['info']) ? $m['info'] : ''), $idProduct ?: '', ];
+            foreach ((isset($m['packs']) && is_array($m['packs']) ? $m['packs'] : []) as $pk) {
+                $pieces = isset($pk['pieces']) ? (int) $pk['pieces'] : 0;
+                $g = isset($pk['g']) ? (int) $pk['g'] : 0;
+                $pp = isset($pk['price']) ? $num($pk['price']) : 0;
+                if ($pieces > 0 && $g > 0 && $pp > 0) {
+                    $plural = $txt(isset($m['plural']) ? $m['plural'] : '') ?: Tools::strtolower($name);
+                    $d['packs'][] = [$pieces . ' ' . ($pieces === 1 ? ($singular ?: Tools::strtolower($name)) : $plural) . ' de ' . JrmData::formatWeight($g), $productName, $pieces, $g, $pp, '', ''];
+                }
+            }
+        }
+        foreach ((isset($s['occ']) && is_array($s['occ']) ? $s['occ'] : []) as $o) {
+            if (!empty($o['name'])) {
+                $m = isset($o['m']) ? $num($o['m']) : 1;
+                $d['occasions'][] = [$txt($o['name']), $m > 0 ? $m : 1, !empty($o['off']) ? 'No' : 'Sí'];
+            }
+        }
+        foreach ((isset($s['faq']) && is_array($s['faq']) ? $s['faq'] : []) as $f) {
+            if (!empty($f['q'])) {
+                $d['faq'][] = [$txt($f['q']), $txt(isset($f['a']) ? $f['a'] : ''), 'Todos'];
+            }
+        }
+
+        return self::writeBook($d);
     }
 
     /* ---------------- Importar ---------------- */

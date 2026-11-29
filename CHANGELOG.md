@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0 - 2026-11-29
+
+- Cuestionario web para el carnicero, en lugar de rellenar el Excel: pregunta paso a paso, con botones grandes, y enseña cómo lo verá el cliente.
+- Empieza por la carne y lo que sabe de memoria: "de 1 kg saco 4" o "cada pieza pesa 300 g". De ahí salen los tamaños, el precio de cada pieza y para cuántas personas da.
+- Se guarda solo en la tienda mientras escribe: puede seguir otro día o desde otro aparato con el mismo enlace, y volver atrás cuando quiera.
+- Nueva pestaña Cuestionario: creas el enlace con las carnes ya puestas (sale la lista de productos del módulo) y las preguntas de clientes, ves cómo va cada uno, lo descargas en el Excel de siempre o lo importas con la vista previa.
+
 ## 1.2.3 - 2026-11-29
 
 - Mostrador en PC: la ventana de cada pieza es ancha y centrada, con las opciones a la izquierda y el resumen con el botón a la derecha. Cabe sin hacer scroll.

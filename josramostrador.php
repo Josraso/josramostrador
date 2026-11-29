@@ -25,7 +25,7 @@ class Josramostrador extends Module
     {
         $this->name = 'josramostrador';
         $this->tab = 'front_office_features';
-        $this->version = '1.2.3';
+        $this->version = '1.3.0';
         $this->author = 'josra';
         $this->need_instance = 0;
         $this->bootstrap = true;
@@ -186,6 +186,7 @@ class Josramostrador extends Module
             'pack' => 'Packs',
             'faq' => 'Preguntas',
             'mostrador' => 'Mostrador',
+            'cuestionario' => 'Cuestionario',
             'excel' => 'Excel',
             'stats' => 'Estadísticas',
         ];
@@ -232,6 +233,11 @@ class Josramostrador extends Module
             }
         }
 
+        // Excel de un cuestionario web
+        if ($tab === 'cuestionario' && Tools::getValue('jrm_survey_xlsx')) {
+            $output .= $this->downloadSurvey((int) Tools::getValue('jrm_survey_xlsx'));
+        }
+
         $output .= $this->processActions($tab);
         $body = $this->renderNav($tab) . $this->renderTab($tab);
 
@@ -266,6 +272,9 @@ class Josramostrador extends Module
         }
         if ($tab === 'mostrador') {
             return $this->renderCounter();
+        }
+        if ($tab === 'cuestionario') {
+            return $this->previewHtml ?: $this->renderSurveys();
         }
         $id = (int) Tools::getValue('jrm_id');
         if (Tools::getValue('jrm_edit') || (Tools::isSubmit('submitJrmEntity') && !empty($this->keepForm))) {
@@ -319,6 +328,13 @@ class Josramostrador extends Module
             } elseif ($tab === 'mostrador' && Tools::getValue('jrm_counter_newkey')) {
                 Configuration::updateValue('JRM_COUNTER_KEY', Tools::passwdGen(16));
                 $out .= $this->displayConfirmation('Enlace de vista previa cambiado. El anterior ya no sirve.');
+            } elseif ($tab === 'cuestionario' && Tools::isSubmit('submitJrmSurvey')) {
+                $out .= $this->processSurveyCreate();
+            } elseif ($tab === 'cuestionario' && Tools::getValue('jrm_survey_del')) {
+                Db::getInstance()->delete('josramostrador_survey', '`id_survey` = ' . (int) Tools::getValue('jrm_survey_del'));
+                $out .= $this->displayConfirmation('Cuestionario borrado. Su enlace ya no sirve.');
+            } elseif ($tab === 'cuestionario' && Tools::getValue('jrm_survey_import')) {
+                $out .= $this->processSurveyImport((int) Tools::getValue('jrm_survey_import'));
             } elseif ($tab === 'stats' && Tools::getValue('jrm_stats_clear')) {
                 Db::getInstance()->execute('TRUNCATE TABLE `' . _DB_PREFIX_ . 'josramostrador_stat`');
                 $out .= $this->displayConfirmation('Estadísticas borradas.');
@@ -905,6 +921,186 @@ class Josramostrador extends Module
         }
 
         return $html . '</div>';
+    }
+
+    /* ---------------- Cuestionario web del carnicero ---------------- */
+
+    protected function surveyRow($id)
+    {
+        $row = Db::getInstance()->getRow('SELECT * FROM `' . _DB_PREFIX_ . 'josramostrador_survey` WHERE `id_survey` = ' . (int) $id);
+
+        return $row ?: null;
+    }
+
+    protected function surveyUrl($token)
+    {
+        return $this->context->link->getModuleLink($this->name, 'cuestionario', ['t' => $token], true);
+    }
+
+    /** Carnes que salen al crear un cuestionario: los productos ya elegidos en el módulo */
+    protected function surveyDefaultMeats()
+    {
+        $lines = [];
+        $idLang = (int) Configuration::get('PS_LANG_DEFAULT');
+        foreach (JrmData::getAll('product') as $p) {
+            $name = (string) Product::getProductName((int) $p['id_product'], null, $idLang);
+            if ($name !== '') {
+                $lines[] = $name . ' | ' . (int) $p['id_product'];
+            }
+        }
+
+        return $lines ? implode("\n", $lines) : "Chuletón\nSolomillo\nEntrecot";
+    }
+
+    protected function renderSurveys()
+    {
+        $action = $this->adminUrl(['jrm_tab' => 'cuestionario']);
+        $faq = [];
+        foreach (JrmData::getAll('faq') as $f) {
+            $faq[] = $f['question'];
+        }
+        $faqDefault = $faq ? implode("\n", $faq) : "¿La carne llega fresca?\n¿Cuánto tarda el pedido?\n¿Cómo se conserva en la nevera?\n¿Se puede congelar?";
+
+        $html = '<div class="panel"><div class="panel-heading"><i class="icon-list-alt"></i> Cuestionarios del carnicero</div>';
+        $html .= '<p>En vez del Excel, el carnicero contesta paso a paso desde el móvil o el ordenador con su enlace (no necesita cuenta). Lo que escribe se guarda solo en la tienda, así que puede dejarlo y seguir otro día o desde otro aparato. Cuando quieras, descargas sus respuestas en el Excel de siempre o las importas con la vista previa.</p>';
+        $rows = (array) Db::getInstance()->executeS('SELECT * FROM `' . _DB_PREFIX_ . 'josramostrador_survey` ORDER BY `id_survey` DESC');
+        if (!$rows) {
+            $html .= '<p class="alert alert-info">Todavía no hay ninguno. Crea el primero aquí debajo.</p>';
+        } else {
+            $html .= '<div class="table-responsive"><table class="table"><thead><tr><th>Para</th><th>Enlace para mandarle</th><th>Cómo va</th><th>Último guardado</th><th></th></tr></thead><tbody>';
+            foreach ($rows as $r) {
+                $d = json_decode((string) $r['data'], true);
+                $meats = is_array($d) && !empty($d['meats']) && is_array($d['meats']) ? $d['meats'] : [];
+                $done = 0;
+                $names = [];
+                foreach ($meats as $m) {
+                    $ok = !empty($m['done']);
+                    $done += $ok ? 1 : 0;
+                    $names[] = (isset($m['name']) ? (string) $m['name'] : '') . ($ok ? ' ✓' : '');
+                }
+                $state = (int) $r['done'] ? '<span class="label label-success">Terminado</span>' : ($done || (is_array($d) && !empty($d['rev'])) ? '<span class="label label-warning">A medias</span>' : '<span class="label label-default">Sin empezar</span>');
+                $url = $this->surveyUrl($r['token']);
+                $id = (int) $r['id_survey'];
+                $html .= '<tr><td><strong>' . $this->h($r['name']) . '</strong>' . (is_array($d) && !empty($d['who']) ? '<br><span class="text-muted">Contesta: ' . $this->h($d['who']) . '</span>' : '') . '</td>';
+                $html .= '<td style="min-width:260px"><input type="text" readonly value="' . $this->h($url) . '" onclick="this.select()"> <a href="' . $this->h($url) . '" target="_blank" rel="noopener">Abrir</a>'
+                    . ' · <a href="https://wa.me/?text=' . rawurlencode('Hola, este es el cuestionario para la tienda. Se guarda solo y puedes seguir cuando quieras: ' . $url) . '" target="_blank" rel="noopener">Mandar por WhatsApp</a></td>';
+                $html .= '<td>' . $state . '<br>' . $done . ' de ' . count($meats) . ' carnes' . ($names ? '<br><span class="text-muted">' . $this->h(implode(', ', $names)) . '</span>' : '') . '</td>';
+                $html .= '<td>' . ($r['date_upd'] !== $r['date_add'] ? $this->h(Tools::displayDate($r['date_upd'], null, true)) : '<span class="text-muted">Nada aún</span>') . '</td>';
+                $html .= '<td class="text-right" style="white-space:nowrap"><a class="btn btn-default" href="' . $this->h($this->adminUrl(['jrm_tab' => 'cuestionario', 'jrm_survey_xlsx' => $id])) . '"><i class="icon-download"></i> Excel</a> '
+                    . '<a class="btn btn-default" href="' . $this->h($this->adminUrl(['jrm_tab' => 'cuestionario', 'jrm_survey_import' => $id])) . '"><i class="icon-eye"></i> Importar en el módulo</a> '
+                    . '<a class="btn btn-default" href="' . $this->h($this->adminUrl(['jrm_tab' => 'cuestionario', 'jrm_survey_del' => $id])) . '" onclick="return confirm(\'¿Borrar este cuestionario y lo que ha escrito? El enlace dejará de funcionar.\')"><i class="icon-trash"></i></a></td></tr>';
+            }
+            $html .= '</tbody></table></div>';
+            $html .= '<p class="help-block">"Importar en el módulo" enseña antes qué se va a crear y qué cambia, igual que al subir un Excel. No se cambia nada hasta que pulses Importar.</p>';
+        }
+        $html .= '</div>';
+
+        $html .= '<form method="post" action="' . $this->h($action) . '" class="form-horizontal"><div class="panel"><div class="panel-heading"><i class="icon-plus"></i> Crear un cuestionario</div>';
+        $html .= '<div class="form-group"><label class="control-label col-lg-3 required">Para quién</label><div class="col-lg-6"><input type="text" name="jrm_survey_name" maxlength="120" placeholder="Ej: Paco, carnicería de la plaza"><p class="help-block">Solo lo ves tú, para saber de quién es.</p></div></div>';
+        $html .= '<div class="form-group"><label class="control-label col-lg-3">Carnes que le preguntas</label><div class="col-lg-6"><textarea name="jrm_survey_meats" rows="6">' . $this->h($this->surveyDefaultMeats()) . '</textarea>'
+            . '<p class="help-block">Una por línea. Él las elige de la lista, la completa y pasa a la siguiente; también puede añadir otras. Si pones <code>Nombre | ID</code>, sus respuestas van a ese producto de la tienda al importar (tiene que estar elegido en la pestaña Productos).</p></div></div>';
+        $html .= '<div class="form-group"><label class="control-label col-lg-3">Preguntas de clientes</label><div class="col-lg-6"><textarea name="jrm_survey_faq" rows="5">' . $this->h($faqDefault) . '</textarea>'
+            . '<p class="help-block">Una por línea. Le pedimos que conteste las que sepa; puede añadir más.</p></div></div>';
+        $html .= '<div class="panel-footer"><button type="submit" name="submitJrmSurvey" value="1" class="btn btn-default pull-right"><i class="process-icon-save"></i> Crear el enlace</button></div></div></form>';
+
+        return $html;
+    }
+
+    protected function processSurveyCreate()
+    {
+        $name = trim(strip_tags((string) Tools::getValue('jrm_survey_name')));
+        if ($name === '') {
+            return $this->displayError('Pon para quién es el cuestionario.');
+        }
+        $meats = [];
+        foreach (preg_split('/\R/', (string) Tools::getValue('jrm_survey_meats')) as $line) {
+            $parts = array_map('trim', explode('|', strip_tags($line)));
+            if ($parts[0] === '') {
+                continue;
+            }
+            $m = ['name' => Tools::substr($parts[0], 0, 120)];
+            if (!empty($parts[1]) && (int) $parts[1] > 0) {
+                $m['idProduct'] = (int) $parts[1];
+            }
+            $meats[] = $m;
+        }
+        $faq = [];
+        foreach (preg_split('/\R/', (string) Tools::getValue('jrm_survey_faq')) as $line) {
+            $line = trim(strip_tags($line));
+            if ($line !== '') {
+                $faq[] = ['q' => Tools::substr($line, 0, 250), 'a' => ''];
+            }
+        }
+        $occ = [];
+        foreach (JrmData::getAll('occasion') as $o) {
+            $occ[] = ['name' => (string) $o['name'], 'm' => (float) $o['multiplier'] ?: 1, 'off' => !(int) $o['active']];
+        }
+        $data = ['rev' => 0, 'at' => 'intro', 'meats' => $meats, 'occ' => $occ, 'faq' => $faq, 'shop' => new stdClass()];
+        $child = (float) Configuration::get('JRM_CHILD_FACTOR');
+        if ($child > 0) {
+            $data['child'] = $child;
+        }
+        $now = date('Y-m-d H:i:s');
+        $token = md5(uniqid('', true) . mt_rand() . _COOKIE_KEY_);
+        Db::getInstance()->insert('josramostrador_survey', [
+            'token' => $token,
+            'name' => pSQL(Tools::substr($name, 0, 128)),
+            'data' => pSQL(json_encode($data), true),
+            'done' => 0,
+            'date_add' => $now,
+            'date_upd' => $now,
+        ]);
+
+        return $this->displayConfirmation('Cuestionario creado. Copia el enlace de la lista y mándaselo: ' . $this->h($this->surveyUrl($token)));
+    }
+
+    protected function surveyFile($id)
+    {
+        $r = $this->surveyRow($id);
+        if (!$r) {
+            throw new Exception('Ese cuestionario ya no existe.');
+        }
+        $d = json_decode((string) $r['data'], true);
+        if (!is_array($d) || empty($d['meats'])) {
+            throw new Exception('Todavía no hay respuestas en el cuestionario de ' . $r['name'] . '.');
+        }
+
+        return [JrmExcel::surveyBook($d), $r];
+    }
+
+    protected function downloadSurvey($id)
+    {
+        try {
+            list($file, $r) = $this->surveyFile($id);
+            $slug = trim(preg_replace('/[^a-z0-9]+/', '-', Tools::strtolower(Tools::replaceAccentedChars($r['name']))), '-') ?: 'carnicero';
+            while (ob_get_level() > 0) {
+                ob_end_clean();
+            }
+            header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+            header('Content-Disposition: attachment; filename="cuestionario-' . $slug . '.xlsx"');
+            header('Content-Length: ' . filesize($file));
+            readfile($file);
+            @unlink($file);
+            exit;
+        } catch (Exception $e) {
+            return $this->displayError($this->h($e->getMessage()));
+        }
+    }
+
+    /** Lo pasa al Excel y enseña la misma vista previa que al subir uno */
+    protected function processSurveyImport($id)
+    {
+        list($file) = $this->surveyFile($id);
+        $this->dropPending();
+        $name = 'jrm_import_' . md5(uniqid('', true) . mt_rand()) . '.xlsx';
+        if (!@rename($file, _PS_CACHE_DIR_ . $name)) {
+            @unlink($file);
+            throw new Exception('No se ha podido guardar el Excel en la carpeta de caché de la tienda (' . _PS_CACHE_DIR_ . ').');
+        }
+        Configuration::updateValue('JRM_IMPORT_FILE', $name);
+        $this->previewHtml = $this->renderPlan(JrmExcel::preview(_PS_CACHE_DIR_ . $name), true);
+
+        return '';
     }
 
     /* ---------------- Mostrador (página aparte) ---------------- */
