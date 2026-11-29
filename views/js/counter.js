@@ -270,16 +270,16 @@
     if (!pk) { return; }
     var q = 1;
     function draw() {
-      var it = item(pk.of), name = it ? pieceName(it, pk.pieces * q) : 'piezas';
+      var it = item(pk.of), name = it ? pieceName(it, pk.pieces * q) : 'piezas', fem = it ? !!it.profile.feminine : true;
       var h = '<h3>' + esc(pk.name) + '</h3><p class="jrmc-note">Precio cerrado de pack · <a href="' + esc(pk.url) + '">Ver el pack</a></p>';
       h += '<div class="jrmc-lbl"><span class="jrmc-n">1</span> ¿Cuántos packs?</div><div class="jrmc-row jrmc-row--q"><div class="jrmc-step"><button type="button" data-q="-1" aria-label="Uno menos">−</button><output>' + q + '</output><button type="button" data-q="1" aria-label="Uno más">+</button></div>' +
         '<div class="jrmc-qtxt">Cada pack lleva ' + pk.pieces + ' ' + esc(it ? pieceName(it, pk.pieces) : 'piezas') + ' de ~' + esc(wt(pk.g)) + '</div></div>';
       h += '<div class="jrmc-recap"><p class="jrmc-recap__t">Te llevas <b>' + (pk.pieces * q) + ' ' + esc(name) + ' de ~' + esc(wt(pk.g)) + '</b> (~' + esc(wt(pk.pieces * q * pk.g)) + ' en total)' +
         (it ? '. Da para unas ' + esc(personsText(persons(it, pk.pieces * q * pk.g))) : '') + '.</p>' +
         '<div class="jrmc-recap__row"><span>' + q + ' × ' + esc(eur(pk.price)) + '</span><span>' + esc(eur(pk.price * q)) + '</span></div>' +
-        (pk.regular > pk.price ? '<div class="jrmc-recap__row jrmc-recap__save"><span>Sueltas te costarían</span><span>' + esc(eur(pk.regular * q)) + '</span></div>' : '') +
+        (pk.regular > pk.price ? '<div class="jrmc-recap__row jrmc-recap__save"><span>' + (fem ? 'Sueltas' : 'Sueltos') + ' te costarían</span><span>' + esc(eur(pk.regular * q)) + '</span></div>' : '') +
         '<div class="jrmc-recap__tot"><span>Total</span><b>' + esc(eur(pk.price * q)) + '</b></div>' +
-        (pk.regular > pk.price ? '<p class="jrmc-recap__n">Te ahorras ' + esc(eur((pk.regular - pk.price) * q)) + ' frente a comprarlas sueltas. El peso de cada pieza es aproximado; el precio, cerrado.</p>' : '<p class="jrmc-recap__n">El peso de cada pieza es aproximado; el precio, cerrado.</p>') + '</div>';
+        (pk.regular > pk.price ? '<p class="jrmc-recap__n">Te ahorras ' + esc(eur((pk.regular - pk.price) * q)) + ' frente a comprar' + (fem ? 'las sueltas' : 'los sueltos') + '. El peso de cada pieza es aproximado; el precio, cerrado.</p>' : '<p class="jrmc-recap__n">El peso de cada pieza es aproximado; el precio, cerrado.</p>') + '</div>';
       h += '<button type="button" class="jrmc-btn" data-go>Pónmelo en la báscula · ' + esc(eur(pk.price * q)) + '</button>';
       openSheet(h);
       var sh = R('sheet');

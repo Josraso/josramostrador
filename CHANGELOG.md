@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.2 - 2026-11-29
+
+- Mostrador: la ventana de cada pieza va por pasos (tamaño, cuántas, cómo se envasa), cada tamaño dice para cuántas personas da y abajo hay un resumen como el de la ficha: qué te llevas, kilos en total, para cuántos da, el desglose, el total y entre qué pesos va cada pieza.
+- Envasado como dos opciones claras (todo junto o al vacío una a una) en vez de una casilla.
+- Packs con el mismo resumen y lo que te ahorras frente a comprar las piezas sueltas.
+- Al cambiar una opción, la ventana ya no vuelve arriba.
+
 ## 1.2.1 - 2026-11-29
 
 - Mostrador sin migas de pan y pegado al menú.
