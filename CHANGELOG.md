@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.3 - 2026-11-29
+
+- Mostrador en PC: la ventana de cada pieza es ancha y centrada, con las opciones a la izquierda y el resumen con el botón a la derecha. Cabe sin hacer scroll.
+- En el móvil, el botón "Pónmelo en la báscula" con el total se queda fijo abajo mientras eliges.
+
 ## 1.2.2 - 2026-11-29
 
 - Mostrador: la ventana de cada pieza va por pasos (tamaño, cuántas, cómo se envasa), cada tamaño dice para cuántas personas da y abajo hay un resumen como el de la ficha: qué te llevas, kilos en total, para cuántos da, el desglose, el total y entre qué pesos va cada pieza.

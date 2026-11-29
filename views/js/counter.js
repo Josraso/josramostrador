@@ -198,9 +198,10 @@
   }
 
   /* ---------------- Hojas ---------------- */
-  function openSheet(html) {
+  function openSheet(html, wide) {
     var sh = R('sheet'), top = sh.classList.contains('is-on') ? sh.scrollTop : 0; // al cambiar una opción no se vuelve arriba
     sh.innerHTML = '<div class="jrmc-grab"></div>' + html;
+    sh.classList.toggle('is-wide', !!wide);
     sh.scrollTop = top;
     sh.classList.add('is-on'); R('veil').classList.add('is-on');
   }
@@ -231,6 +232,7 @@
     var one = fem ? 'una' : 'uno', tol = D.tolerance || 10;
     var h = '<h3>' + esc(it.name) + '</h3><p class="jrmc-note">A ' + esc(eur(it.priceKg)) + ' el kilo · <a href="' + esc(it.url) + '">Ver la ficha</a></p>';
 
+    h += '<div class="jrmc-sgrid"><div class="jrmc-smain">';
     h += '<div class="jrmc-lbl"><span class="jrmc-n">1</span> ¿De qué tamaño ' + (fem ? 'la' : 'lo') + ' quieres?</div><div class="jrmc-sizes">' + it.sizes.map(function (z, i) {
       return '<button type="button" class="jrmc-size' + (z === s ? ' is-on' : '') + '" data-i="' + i + '"' + (z.available ? '' : ' disabled') + '>' +
         '<b>' + esc(sizeName(z)) + '</b>' +
@@ -248,6 +250,7 @@
         '<button type="button" class="jrmc-opt' + (sel.v ? ' is-on' : '') + '" data-v="1"><b>Al vacío, ' + one + ' a ' + one + '</b><small>Cada pieza en su bolsa. Ideal para congelar</small><span>+' + esc(eur(it.vacuum)) + ' por pieza</span></button></div>';
     }
 
+    h += '</div><div class="jrmc-sside">';
     var meat = s.price * q, vac = sel.v ? it.vacuum * q : 0, lo = Math.round(s.g * (1 - tol / 100)), hi = Math.round(s.g * (1 + tol / 100));
     h += '<div class="jrmc-recap">' +
       '<p class="jrmc-recap__t">Te llevas <b>' + q + ' ' + esc(pieceName(it, q)) + ' de ~' + esc(wt(s.g)) + '</b>' + (q > 1 ? ' ' + (fem ? 'cada una' : 'cada uno') : '') + ' (~' + esc(wt(q * s.g)) + ' en total). Da para unas ' + esc(personsText(persons(it, q * s.g))) + '.</p>' +
@@ -256,15 +259,16 @@
       '<div class="jrmc-recap__tot"><span>Total</span><b>' + esc(eur(meat + vac)) + '</b></div>' +
       '<p class="jrmc-recap__n">Cada pieza pesa entre ' + esc(wt(lo)) + ' y ' + esc(wt(hi)) + ', porque se corta a mano. El precio es cerrado: pagas esto y listo, aunque la pieza pese un poco más.</p>' +
       '</div>';
-    h += '<button type="button" class="jrmc-btn" data-go>Pónmelo en la báscula · ' + esc(eur(meat + vac)) + '</button>';
-    openSheet(h);
+    h += '<button type="button" class="jrmc-btn jrmc-go--side" data-go>Pónmelo en la báscula · ' + esc(eur(meat + vac)) + '</button></div></div>';
+    h += '<div class="jrmc-sfoot"><button type="button" class="jrmc-btn" data-go>Pónmelo en la báscula · ' + esc(eur(meat + vac)) + '</button></div>';
+    openSheet(h, true);
     var sh = R('sheet');
     Array.prototype.forEach.call(sh.querySelectorAll('.jrmc-size'), function (b) { b.addEventListener('click', function () { sel.s = it.sizes[+b.getAttribute('data-i')]; sel.q = Math.min(sel.q, sel.s.stock || 99); drawPiece(); }); });
     Array.prototype.forEach.call(sh.querySelectorAll('[data-q]'), function (b) {
       b.addEventListener('click', function () { sel.q = Math.max(1, Math.min(Math.min(99, sel.s.stock || 99), sel.q + (+b.getAttribute('data-q')))); drawPiece(); });
     });
     Array.prototype.forEach.call(sh.querySelectorAll('[data-v]'), function (b) { b.addEventListener('click', function () { sel.v = b.getAttribute('data-v') === '1'; drawPiece(); }); });
-    sh.querySelector('[data-go]').addEventListener('click', function () { closeSheet(); put(it, sel.s, sel.q, sel.v, tray('p' + it.id)); });
+    Array.prototype.forEach.call(sh.querySelectorAll('[data-go]'), function (b) { b.addEventListener('click', function () { closeSheet(); put(it, sel.s, sel.q, sel.v, tray('p' + it.id)); }); });
   }
   function openPack(pk) {
     if (!pk) { return; }
@@ -272,19 +276,22 @@
     function draw() {
       var it = item(pk.of), name = it ? pieceName(it, pk.pieces * q) : 'piezas', fem = it ? !!it.profile.feminine : true;
       var h = '<h3>' + esc(pk.name) + '</h3><p class="jrmc-note">Precio cerrado de pack · <a href="' + esc(pk.url) + '">Ver el pack</a></p>';
+      h += '<div class="jrmc-sgrid"><div class="jrmc-smain">';
       h += '<div class="jrmc-lbl"><span class="jrmc-n">1</span> ¿Cuántos packs?</div><div class="jrmc-row jrmc-row--q"><div class="jrmc-step"><button type="button" data-q="-1" aria-label="Uno menos">−</button><output>' + q + '</output><button type="button" data-q="1" aria-label="Uno más">+</button></div>' +
         '<div class="jrmc-qtxt">Cada pack lleva ' + pk.pieces + ' ' + esc(it ? pieceName(it, pk.pieces) : 'piezas') + ' de ~' + esc(wt(pk.g)) + '</div></div>';
+      h += '</div><div class="jrmc-sside">';
       h += '<div class="jrmc-recap"><p class="jrmc-recap__t">Te llevas <b>' + (pk.pieces * q) + ' ' + esc(name) + ' de ~' + esc(wt(pk.g)) + '</b> (~' + esc(wt(pk.pieces * q * pk.g)) + ' en total)' +
         (it ? '. Da para unas ' + esc(personsText(persons(it, pk.pieces * q * pk.g))) : '') + '.</p>' +
         '<div class="jrmc-recap__row"><span>' + q + ' × ' + esc(eur(pk.price)) + '</span><span>' + esc(eur(pk.price * q)) + '</span></div>' +
         (pk.regular > pk.price ? '<div class="jrmc-recap__row jrmc-recap__save"><span>' + (fem ? 'Sueltas' : 'Sueltos') + ' te costarían</span><span>' + esc(eur(pk.regular * q)) + '</span></div>' : '') +
         '<div class="jrmc-recap__tot"><span>Total</span><b>' + esc(eur(pk.price * q)) + '</b></div>' +
         (pk.regular > pk.price ? '<p class="jrmc-recap__n">Te ahorras ' + esc(eur((pk.regular - pk.price) * q)) + ' frente a comprar' + (fem ? 'las sueltas' : 'los sueltos') + '. El peso de cada pieza es aproximado; el precio, cerrado.</p>' : '<p class="jrmc-recap__n">El peso de cada pieza es aproximado; el precio, cerrado.</p>') + '</div>';
-      h += '<button type="button" class="jrmc-btn" data-go>Pónmelo en la báscula · ' + esc(eur(pk.price * q)) + '</button>';
-      openSheet(h);
+      h += '<button type="button" class="jrmc-btn jrmc-go--side" data-go>Pónmelo en la báscula · ' + esc(eur(pk.price * q)) + '</button></div></div>';
+      h += '<div class="jrmc-sfoot"><button type="button" class="jrmc-btn" data-go>Pónmelo en la báscula · ' + esc(eur(pk.price * q)) + '</button></div>';
+      openSheet(h, true);
       var sh = R('sheet');
       Array.prototype.forEach.call(sh.querySelectorAll('[data-q]'), function (b) { b.addEventListener('click', function () { q = Math.max(1, Math.min(20, q + (+b.getAttribute('data-q')))); draw(); }); });
-      sh.querySelector('[data-go]').addEventListener('click', function () { closeSheet(); putPack(pk, q); });
+      Array.prototype.forEach.call(sh.querySelectorAll('[data-go]'), function (b) { b.addEventListener('click', function () { closeSheet(); putPack(pk, q); }); });
     }
     say('Este pack sale más a cuenta que las piezas sueltas.', []);
     draw();
