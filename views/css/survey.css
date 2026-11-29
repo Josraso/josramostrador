@@ -122,3 +122,16 @@ button, input, textarea { font: inherit; color: inherit; }
   .jrs-wts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .jrs-szs { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
 }
+
+/* Peso tocado: debajo, cuántos saca de él */
+.jrs-wt.is-open { grid-column: 1 / -1; cursor: default; align-items: stretch; }
+.jrs-wt__h { display: flex; align-items: center; gap: 10px; width: 100%; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
+.jrs-wt__h i { position: static !important; flex: none; }
+.jrs-wt__h b { flex: 1; }
+.jrs-wt__h .jrs-link { margin: 0; padding: 0; }
+.jrs-wt.is-open .jrs-lbl { margin-top: 12px; }
+.jrs-wt.is-open .jrs-step span { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 18px; }
+.jrs-in--n { width: 76px; min-height: 52px; padding: 8px; text-align: center; font-size: 24px; font-weight: 700; display: inline-block; }
+.jrs-wt.is-open .jrs-res { margin-top: 12px; }
+.jrs-wt:not(.is-open) { min-height: 58px; justify-content: center; }
+.jrs-wt.is-open .jrs-step em { font-style: normal; }

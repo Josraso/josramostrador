@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.2 - 2026-11-29
+
+- Cuestionario, tamaños: ya no decimos nosotros cuántas piezas salen. El carnicero toca un peso que conoce y debajo pone cuántas piezas saca de él, con + y − o escribiéndolo (de 1 kg saco 3 → cada pieza ~335 g). Si sale una sola, deja el 1. Puede tocar varios pesos si corta de varios tamaños.
+- Al tocar una carne ya hecha pregunta "¿Quieres modificar algo?". Si dice que sí, vuelve a hacerle las preguntas desde el principio con lo que ya puso; si dice que no, vuelve a la lista.
+
 ## 1.3.1 - 2026-11-29
 
 - Cuestionario: los tamaños se eligen tocando los pesos que corta (100 g, 250 g, 1 kg...), con cuántos salen de un kilo debajo y el visto en los marcados. Se puede escribir otro peso. Ya no hay que elegir entre "de un kilo saco" y "cada pieza pesa".
