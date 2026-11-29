@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0 - 2026-11-29
+
+- Precio exacto por kilo: cada pieza vale €/kg × peso anunciado (1 kg a 10 € = 10 €, 2 kg = 20 €). El margen de gramos del corte solo cuenta para el peso de envío.
+- El precio por unidad nativo de PrestaShop queda igual al €/kg del módulo, el mismo en todos los tamaños.
+- Al actualizar se recalculan las combinaciones de todos los productos con el precio nuevo.
+- Ficha: "~" con la explicación de peso aproximado debajo de los tamaños.
+- Calculadora: dice cuánta carne hace falta, enseña las 3 opciones que más se ajustan con los kilos totales y el precio, nunca se queda corta y lleva botón para añadir una más "para repetir".
+- Asistente y calculadora arriba del selector; el chat se abre dentro de la ficha, sin cruzarse con WhatsApp u otros botones flotantes. El botón flotante es opcional (Ajustes).
+- Excel: vista previa antes de importar (qué es nuevo, qué cambia con el valor antes y después, y qué se salta y por qué). El importador ya no crea productos: de la hoja Productos solo actualiza los que ya están elegidos en el módulo.
+
 ## 1.0.2 - 2026-11-29
 
 - Ficha: el selector por piezas se coloca debajo del precio, en el sitio de las variantes (revisado con la plantilla de warehousechild y las tarjetas de josrafichaproducto).

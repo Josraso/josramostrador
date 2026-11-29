@@ -84,9 +84,10 @@ class JrmCatalog
 
     /* ---------------- Precios ---------------- */
 
-    public static function piecePriceTtc($priceKg, $g, $marginG)
+    /** Precio exacto por kilo: 1 kg a 10 € = 10 €, 2 kg = 20 €. El margen de gramos solo cuenta para el peso de envío. */
+    public static function piecePriceTtc($priceKg, $g)
     {
-        return round((float) $priceKg * ((int) $g + (int) $marginG) / 1000, 2);
+        return round((float) $priceKg * (int) $g / 1000, 2);
     }
 
     public static function pieceWeightKg($g, $marginG)
@@ -148,7 +149,7 @@ class JrmCatalog
         $rate = self::taxRate($idProduct);
         $prices = [];
         foreach ($sizes as $g) {
-            $prices[$g] = self::piecePriceTtc($cfg['price_kg'], $g, $margin) / (1 + $rate / 100);
+            $prices[$g] = self::piecePriceTtc($cfg['price_kg'], $g) / (1 + $rate / 100);
         }
         $base = min($prices);
         $done = [];
@@ -175,6 +176,8 @@ class JrmCatalog
             $c->price = round($prices[$g] - $base, 6);
             $c->weight = self::pieceWeightKg($g, $margin);
             $c->minimal_quantity = 1;
+            // Mismo precio por kilo en todos los tamaños: sin diferencia de precio unitario
+            $c->unit_price_impact = 0;
             if ($isNew) {
                 $c->default_on = null;
                 if (!$c->add()) {
@@ -210,6 +213,12 @@ class JrmCatalog
         $product = new Product((int) $idProduct);
         $product->price = round($base, 6);
         $product->weight = 0;
+        // Precio por unidad nativo = el mismo €/kg que ve el cliente en la ficha
+        $product->unit_price = round((float) $cfg['price_kg'] / (1 + $rate / 100), 6);
+        $product->unit_price_ratio = $product->unit_price > 0 ? round($product->price / $product->unit_price, 6) : 0;
+        if (trim((string) $product->unity) === '') {
+            $product->unity = 'kg';
+        }
         if (property_exists($product, 'product_type')) {
             $product->product_type = 'combinations';
         }
@@ -223,7 +232,7 @@ class JrmCatalog
 
         $lines = [];
         foreach ($sizes as $g) {
-            $lines[] = self::attributeName($profile, $g) . ': ' . number_format(self::piecePriceTtc($cfg['price_kg'], $g, $margin), 2, ',', '.') . ' €' . ', ' . JrmData::formatWeight($g + $margin) . ' para el envío';
+            $lines[] = self::attributeName($profile, $g) . ': ' . number_format(self::piecePriceTtc($cfg['price_kg'], $g), 2, ',', '.') . ' €' . ', ' . JrmData::formatWeight($g + $margin) . ' para el envío';
         }
         if ($removed) {
             $lines[] = 'Quitadas ' . $removed . ' combinaciones de tamaños que ya no vendes.';

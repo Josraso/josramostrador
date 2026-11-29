@@ -194,36 +194,121 @@ class JrmExcel
             ORDER BY pl.`id_product` DESC');
     }
 
-    protected static function upsert($table, $key, $matchCol, $matchVal, array $data)
-    {
-        $db = Db::getInstance();
-        $id = (int) $db->getValue('SELECT `' . bqSQL($key) . '` FROM `' . _DB_PREFIX_ . bqSQL($table) . '` WHERE LOWER(`' . bqSQL($matchCol) . '`) = \'' . pSQL(Tools::strtolower($matchVal)) . '\'');
-        if ($id) {
-            $db->update($table, $data, '`' . bqSQL($key) . '` = ' . $id);
 
-            return [$id, false];
+    /* ---------------- Plan de importación (vista previa) ---------------- */
+
+    protected $plan = [];
+    protected $dry = true;
+
+    protected function add($sheet, $name, $action, array $changes = [], $note = '')
+    {
+        $this->plan[] = ['sheet' => $sheet, 'name' => $name, 'action' => $action, 'changes' => $changes, 'note' => $note];
+    }
+
+    protected static function same($a, $b)
+    {
+        if (is_numeric($a) && is_numeric($b)) {
+            return abs((float) $a - (float) $b) < 0.00001;
         }
-        $db->insert($table, $data);
+
+        return trim((string) $a) === trim((string) $b);
+    }
+
+    protected static function show($v, $type)
+    {
+        if ($type === 'bool') {
+            return (int) $v ? 'Sí' : 'No';
+        }
+        if ($type === 'float') {
+            return rtrim(rtrim(number_format((float) $v, 2, ',', '.'), '0'), ',');
+        }
+        $v = trim(strip_tags((string) $v));
+
+        return Tools::strlen($v) > 70 ? Tools::substr($v, 0, 70) . '…' : $v;
+    }
+
+    /**
+     * Crea o actualiza una fila de una entidad buscando por $matchCol. En modo vista previa solo apunta lo que haría.
+     * $data lleva los valores sin escapar.
+     */
+    protected function upsert($entity, $sheet, $matchCol, $matchVal, array $data, $where = null)
+    {
+        $def = JrmData::entities()[$entity];
+        $db = Db::getInstance();
+        $row = $db->getRow('SELECT * FROM `' . _DB_PREFIX_ . $def['table'] . '` WHERE ' . ($where ?: 'LOWER(`' . bqSQL($matchCol) . '`) = \'' . pSQL(Tools::strtolower($matchVal)) . '\''));
+        $changes = [];
+        foreach ($data as $k => $v) {
+            $type = isset($def['fields'][$k]) ? $def['fields'][$k]['type'] : 'text';
+            $label = isset($def['fields'][$k]) ? $def['fields'][$k]['label'] : $k;
+            $old = $row ? $row[$k] : null;
+            if (!$row || !self::same($old, $v)) {
+                $changes[$label] = [$row ? self::show($old, $type) : '', self::show($v, $type)];
+            }
+        }
+        if ($row && !$changes) {
+            $this->add($sheet, $matchVal, 'same');
+
+            return [(int) $row[$def['key']], false];
+        }
+        if (!$row) {
+            $changes = array_filter($changes, function ($ch) {
+                return $ch[1] !== '' && $ch[1] !== '0' && $ch[1] !== 'No';
+            });
+        }
+        $this->add($sheet, $matchVal, $row ? 'update' : 'new', $changes);
+        if ($this->dry) {
+            return [$row ? (int) $row[$def['key']] : 0, !$row];
+        }
+        $esc = [];
+        foreach ($data as $k => $v) {
+            $esc[$k] = is_string($v) ? pSQL($v) : $v;
+        }
+        if ($row) {
+            $db->update($def['table'], $esc, '`' . $def['key'] . '` = ' . (int) $row[$def['key']]);
+
+            return [(int) $row[$def['key']], false];
+        }
+        $db->insert($def['table'], $esc);
 
         return [(int) $db->Insert_ID(), true];
     }
 
-    /**
-     * Importa el cuestionario. Devuelve ['ok' => [...], 'warn' => [...]].
-     */
-    public static function import($file, $createMissing = true)
+    /** Lee el Excel y devuelve lo que se va a importar, sin tocar nada */
+    public static function preview($file)
+    {
+        $i = new self();
+        $i->dry = true;
+        $i->run($file);
+
+        return $i->plan;
+    }
+
+    /** Importa de verdad. Devuelve el mismo plan con lo hecho. */
+    public static function import($file)
+    {
+        $i = new self();
+        $i->dry = false;
+        $i->run($file);
+
+        return $i->plan;
+    }
+
+    protected function productIdByName($name)
+    {
+        return (int) Db::getInstance()->getValue('SELECT jp.`id_product` FROM `' . _DB_PREFIX_ . 'josramostrador_product` jp
+            INNER JOIN `' . _DB_PREFIX_ . 'product_lang` pl ON (pl.`id_product` = jp.`id_product` AND pl.`id_lang` = ' . (int) Configuration::get('PS_LANG_DEFAULT') . ')
+            WHERE LOWER(pl.`name`) = \'' . pSQL(Tools::strtolower(trim($name))) . '\'');
+    }
+
+    protected function run($file)
     {
         $book = JrmXlsx::read($file);
-        $ok = [];
-        $warn = [];
-        $db = Db::getInstance();
         $found = false;
 
         // Tienda
         $sheet = self::findSheet($book, 'Tienda');
         if ($sheet) {
             $found = true;
-            $n = 0;
             foreach ($sheet as $cells) {
                 $q = self::norm(self::cell($cells, 1));
                 $a = self::cell($cells, 2);
@@ -233,14 +318,21 @@ class JrmExcel
                 foreach (self::shopQuestions() as $def) {
                     if (strpos($q, self::norm($def[4])) !== false && strpos($q, 'no ofreces') === false && strpos($q, 'probar') === false) {
                         $val = $def[2] === 'text' ? $a : ($def[2] === 'int' ? (int) self::num($a) : self::num($a));
-                        Configuration::updateValue($def[1], $val);
-                        ++$n;
+                        $old = Configuration::get($def[1]);
+                        if (self::same($old, $val)) {
+                            $this->add('Tienda', $def[0], 'same');
+                        } else {
+                            $this->add('Tienda', $def[0], 'update', ['Respuesta' => [self::show($old, 'text'), self::show($val, 'text')]]);
+                            if (!$this->dry) {
+                                Configuration::updateValue($def[1], $val);
+                                if ($def[1] === 'JRM_VACUUM_PRICE') {
+                                    JrmCatalog::updateVacuumPrice();
+                                }
+                            }
+                        }
                         break;
                     }
                 }
-            }
-            if ($n) {
-                $ok[] = 'Tienda: ' . $n . ' respuestas guardadas en Ajustes.';
             }
         }
 
@@ -251,39 +343,45 @@ class JrmExcel
         }
         $sheet = self::findSheet($book, 'Cortes');
         $rows = $sheet ? self::tableRows($sheet, 'Corte') : null;
+        $changedProfiles = [];
         if ($rows !== null) {
             $found = true;
-            $nNew = $nUpd = 0;
             foreach ($rows as $rn => $c) {
                 $name = self::cell($c, 1);
                 $sizes = implode(', ', JrmData::intList(self::cell($c, 4)));
                 $singular = self::cell($c, 2) ?: Tools::strtolower($name);
                 if ($sizes === '') {
-                    $warn[] = 'Cortes, fila ' . $rn . ' (' . $name . '): faltan los tamaños en gramos. No se ha importado.';
+                    $this->add('Cortes', $name, 'skip', [], 'Fila ' . $rn . ': faltan los tamaños en gramos.');
                     continue;
                 }
                 $data = [
-                    'name' => pSQL($name),
-                    'singular' => pSQL($singular),
-                    'plural' => pSQL(self::cell($c, 3) ?: $singular . 's'),
+                    'name' => $name,
+                    'singular' => $singular,
+                    'plural' => self::cell($c, 3) ?: $singular . 's',
                     'feminine' => (int) preg_match('/a$/u', Tools::strtolower($singular)),
-                    'sizes' => pSQL($sizes),
-                    'size_labels' => pSQL(self::cell($c, 5)),
+                    'sizes' => $sizes,
+                    'size_labels' => self::cell($c, 5),
                     'has_bone' => (int) self::yes(self::cell($c, 6)),
                     'yield_pct' => self::cell($c, 7) !== '' ? max(1, min(100, (int) self::num(self::cell($c, 7)))) : 100,
                     'margin_g' => self::cell($c, 8) !== '' ? max(0, (int) self::num(self::cell($c, 8))) : 50,
                     'g_person' => self::cell($c, 9) !== '' ? max(1, (int) self::num(self::cell($c, 9))) : 250,
-                    'tip_brasa' => pSQL(self::clean(self::cell($c, 10))),
-                    'tip_plancha' => pSQL(self::clean(self::cell($c, 11))),
-                    'tip_sarten' => pSQL(self::clean(self::cell($c, 12))),
-                    'tip_horno' => pSQL(self::clean(self::cell($c, 13))),
-                    'notes' => pSQL(self::clean(self::cell($c, 14))),
+                    'tip_brasa' => self::clean(self::cell($c, 10)),
+                    'tip_plancha' => self::clean(self::cell($c, 11)),
+                    'tip_sarten' => self::clean(self::cell($c, 12)),
+                    'tip_horno' => self::clean(self::cell($c, 13)),
+                    'notes' => self::clean(self::cell($c, 14)),
                 ];
-                list($id, $new) = self::upsert('josramostrador_profile', 'id_profile', 'name', $name, $data);
-                $profiles[self::norm($name)] = $id;
-                $new ? ++$nNew : ++$nUpd;
+                $before = count($this->plan);
+                list($id) = $this->upsert('profile', 'Cortes', 'name', $name, $data);
+                if ($id) {
+                    $profiles[self::norm($name)] = $id;
+                    if ($this->plan[$before]['action'] === 'update') {
+                        $changedProfiles[$id] = true;
+                    }
+                } else {
+                    $profiles[self::norm($name)] = -1; // nuevo, en vista previa
+                }
             }
-            $ok[] = 'Cortes: ' . $nNew . ' nuevos y ' . $nUpd . ' actualizados.';
         }
 
         // Ocasiones
@@ -291,100 +389,91 @@ class JrmExcel
         $rows = $sheet ? self::tableRows($sheet, 'Ocasión') : null;
         if ($rows !== null) {
             $found = true;
-            $i = 0;
+            $pos = 0;
             foreach ($rows as $c) {
                 $name = self::cell($c, 1);
                 $m = self::num(self::cell($c, 2));
-                self::upsert('josramostrador_occasion', 'id_occasion', 'name', $name, [
-                    'name' => pSQL($name),
+                $this->upsert('occasion', 'Ocasiones', 'name', $name, [
+                    'name' => $name,
                     'multiplier' => $m > 0 ? $m : 1,
                     'active' => self::cell($c, 3) === '' ? 1 : (int) self::yes(self::cell($c, 3)),
-                    'position' => ++$i,
+                    'position' => ++$pos,
                 ]);
             }
-            $ok[] = 'Ocasiones: ' . $i . ' guardadas.';
         }
 
-        // Productos
+        // Productos: solo los que ya están elegidos en la pestaña Productos
         $sheet = self::findSheet($book, 'Productos');
         $rows = $sheet ? self::tableRows($sheet, 'Producto (nombre en la tienda)') : null;
-        $productByName = [];
+        $resync = [];
         if ($rows !== null) {
             $found = true;
             foreach ($rows as $rn => $c) {
                 $name = self::cell($c, 1);
-                $ref = self::cell($c, 2);
-                $profileName = self::norm(self::cell($c, 3));
-                if (!isset($profiles[$profileName])) {
-                    $warn[] = 'Productos, fila ' . $rn . ' (' . $name . '): el corte "' . self::cell($c, 3) . '" no está en la hoja Cortes. No se ha importado.';
-                    continue;
-                }
-                $idProfile = $profiles[$profileName];
-                $profile = JrmData::getProfile($idProfile);
-                $sizes = JrmData::intList(self::cell($c, 4)) ?: JrmData::intList($profile['sizes']);
-                $priceKg = self::num(self::cell($c, 5));
-                if ($priceKg <= 0) {
-                    $warn[] = 'Productos, fila ' . $rn . ' (' . $name . '): falta el precio por kilo. No se ha importado.';
-                    continue;
-                }
                 $idProduct = (int) self::cell($c, 9);
-                if ($idProduct && !Validate::isLoadedObject(new Product($idProduct))) {
-                    $idProduct = 0;
+                if (!$idProduct || !JrmData::getProductConfig($idProduct)) {
+                    $idProduct = $this->productIdByName($name);
                 }
                 if (!$idProduct) {
-                    $idProduct = (int) $db->getValue('SELECT jp.`id_product` FROM `' . _DB_PREFIX_ . 'josramostrador_product` jp
-                        INNER JOIN `' . _DB_PREFIX_ . 'product_lang` pl ON (pl.`id_product` = jp.`id_product` AND pl.`id_lang` = ' . (int) Configuration::get('PS_LANG_DEFAULT') . ')
-                        WHERE LOWER(pl.`name`) = \'' . pSQL(Tools::strtolower($name)) . '\'');
+                    $this->add('Productos', $name, 'skip', [], 'No está en la pestaña Productos del módulo. Crea el producto en PrestaShop, elígelo allí y vuelve a subir el Excel.');
+                    continue;
                 }
-                $existing = false;
-                if (!$idProduct) {
-                    $idProduct = self::findProduct($name, $ref);
-                    $existing = (bool) $idProduct;
-                }
-                $created = false;
-                if (!$idProduct) {
-                    if (!$createMissing) {
-                        $warn[] = 'Productos, fila ' . $rn . ': "' . $name . '" no existe en la tienda. Créalo o marca "Crear los productos que no existan".';
+                $data = [];
+                $profileName = self::norm(self::cell($c, 3));
+                if ($profileName !== '') {
+                    if (!isset($profiles[$profileName])) {
+                        $this->add('Productos', $name, 'skip', [], 'Fila ' . $rn . ': el corte "' . self::cell($c, 3) . '" no está en la hoja Cortes ni en el módulo.');
                         continue;
                     }
-                    try {
-                        $idProduct = JrmCatalog::createBlankProduct($name, $priceKg, $ref);
-                        $created = true;
-                    } catch (Exception $e) {
-                        $warn[] = 'Productos, fila ' . $rn . ': ' . $e->getMessage();
-                        continue;
+                    if ($profiles[$profileName] > 0) {
+                        $data['id_profile'] = $profiles[$profileName];
                     }
+                }
+                $sizes = JrmData::intList(self::cell($c, 4));
+                if ($sizes) {
+                    sort($sizes);
+                    $data['sizes'] = implode(', ', $sizes);
+                }
+                $priceKg = self::num(self::cell($c, 5));
+                if ($priceKg > 0) {
+                    $data['price_kg'] = $priceKg;
+                }
+                if (self::cell($c, 6) !== '') {
+                    $data['vacuum'] = (int) self::yes(self::cell($c, 6));
                 }
                 $quick = implode(', ', JrmData::intList(self::cell($c, 7)));
-                $data = [
-                    'id_product' => (int) $idProduct,
-                    'id_profile' => (int) $idProfile,
-                    'sizes' => pSQL(implode(', ', $sizes)),
-                    'price_kg' => (float) $priceKg,
-                    'vacuum' => self::cell($c, 6) === '' ? 1 : (int) self::yes(self::cell($c, 6)),
-                    'quick_qty' => pSQL($quick ?: '1, 2, 4, 6'),
-                    'info' => pSQL(self::clean(self::cell($c, 8))),
-                ];
-                $had = JrmData::getProductConfig($idProduct);
-                if ($had) {
-                    $db->update('josramostrador_product', $data, '`id_product` = ' . (int) $idProduct);
-                } else {
-                    $data['active'] = 1;
-                    $data['kilo_products'] = '';
-                    $db->insert('josramostrador_product', $data);
+                if ($quick !== '') {
+                    $data['quick_qty'] = $quick;
                 }
-                $productByName[self::norm($name)] = (int) $idProduct;
-                if ($created || ($had && JrmData::getSizes($idProduct))) {
-                    try {
-                        JrmCatalog::syncProduct($idProduct);
-                        $ok[] = '"' . $name . '": ' . ($created ? 'creado de cero (desactivado) con sus combinaciones. Ponle foto, categoría y descripción y actívalo.' : 'combinaciones actualizadas.');
-                    } catch (Exception $e) {
-                        $warn[] = '"' . $name . '": ' . $e->getMessage();
-                    }
-                } elseif ($existing) {
-                    $warn[] = '"' . $name . '" ya existía en la tienda (ID ' . (int) $idProduct . '). Se ha configurado pero no se ha tocado: revísalo en Productos y pulsa "Generar combinaciones" cuando quieras.';
-                } else {
-                    $ok[] = '"' . $name . '": configurado.';
+                $info = self::clean(self::cell($c, 8));
+                if ($info !== '') {
+                    $data['info'] = $info;
+                }
+                $before = count($this->plan);
+                $this->upsert('product', 'Productos', 'id_product', $name, $data, '`id_product` = ' . (int) $idProduct);
+                if ($this->plan[$before]['action'] === 'update') {
+                    $resync[$idProduct] = $name;
+                    $this->plan[$before]['note'] = 'Se recalculan sus combinaciones con el nuevo precio o tamaños.';
+                }
+            }
+        }
+        // Productos cuyo corte ha cambiado (el margen de envío afecta al peso)
+        foreach (array_keys($changedProfiles) as $idProfile) {
+            foreach (JrmData::getAll('product') as $p) {
+                if ((int) $p['id_profile'] === (int) $idProfile && !isset($resync[(int) $p['id_product']])) {
+                    $resync[(int) $p['id_product']] = Product::getProductName((int) $p['id_product']);
+                }
+            }
+        }
+        if (!$this->dry) {
+            foreach ($resync as $idProduct => $name) {
+                if (!JrmData::getSizes($idProduct)) {
+                    continue;
+                }
+                try {
+                    JrmCatalog::syncProduct($idProduct);
+                } catch (Exception $e) {
+                    $this->add('Productos', $name, 'skip', [], $e->getMessage());
                 }
             }
         }
@@ -394,34 +483,21 @@ class JrmExcel
         $rows = $sheet ? self::tableRows($sheet, 'Nombre del pack (como lo ve el cliente)') : null;
         if ($rows !== null) {
             $found = true;
-            $n = 0;
             foreach ($rows as $rn => $c) {
                 $name = self::cell($c, 1);
-                $pname = self::norm(self::cell($c, 2));
-                $idProduct = isset($productByName[$pname]) ? $productByName[$pname] : 0;
+                $idProduct = $this->productIdByName(self::cell($c, 2));
                 if (!$idProduct) {
-                    $idProduct = (int) $db->getValue('SELECT jp.`id_product` FROM `' . _DB_PREFIX_ . 'josramostrador_product` jp
-                        INNER JOIN `' . _DB_PREFIX_ . 'product_lang` pl ON (pl.`id_product` = jp.`id_product` AND pl.`id_lang` = ' . (int) Configuration::get('PS_LANG_DEFAULT') . ')
-                        WHERE LOWER(pl.`name`) = \'' . pSQL(Tools::strtolower(self::cell($c, 2))) . '\'');
-                }
-                if (!$idProduct) {
-                    $warn[] = 'Packs, fila ' . $rn . ' (' . $name . '): el producto "' . self::cell($c, 2) . '" no está configurado por piezas. No se ha importado.';
+                    $this->add('Packs', $name, 'skip', [], 'El producto "' . self::cell($c, 2) . '" no está en la pestaña Productos del módulo.');
                     continue;
                 }
                 $pieces = (int) self::num(self::cell($c, 3));
                 $size = (int) self::num(self::cell($c, 4));
                 $price = self::num(self::cell($c, 5));
                 if ($pieces < 1 || $size < 1 || $price <= 0) {
-                    $warn[] = 'Packs, fila ' . $rn . ' (' . $name . '): faltan piezas, tamaño o precio. No se ha importado.';
+                    $this->add('Packs', $name, 'skip', [], 'Fila ' . $rn . ': faltan piezas, tamaño o precio.');
                     continue;
                 }
-                self::upsert('josramostrador_pack', 'id_jrm_pack', 'name', $name, [
-                    'name' => pSQL($name), 'id_product' => (int) $idProduct, 'pieces' => $pieces, 'size_g' => $size, 'price' => $price,
-                ]);
-                ++$n;
-            }
-            if ($n) {
-                $ok[] = 'Packs: ' . $n . ' guardados. Se crean en la tienda con el botón "Crear en la tienda" de la pestaña Packs.';
+                $this->upsert('pack', 'Packs', 'name', $name, ['name' => $name, 'id_product' => $idProduct, 'pieces' => $pieces, 'size_g' => $size, 'price' => $price]);
             }
         }
 
@@ -430,27 +506,20 @@ class JrmExcel
         $rows = $sheet ? self::tableRows($sheet, 'Pregunta del cliente') : null;
         if ($rows !== null) {
             $found = true;
-            $n = $empty = 0;
             foreach ($rows as $c) {
                 $q = self::cell($c, 1);
                 $prof = self::norm(self::cell($c, 3));
-                $idProfile = ($prof !== '' && $prof !== 'todos' && isset($profiles[$prof])) ? $profiles[$prof] : 0;
-                self::upsert('josramostrador_faq', 'id_faq', 'question', $q, ['question' => pSQL($q), 'answer' => pSQL(self::cell($c, 2)), 'id_profile' => (int) $idProfile]);
-                ++$n;
+                $idProfile = ($prof !== '' && $prof !== 'todos' && isset($profiles[$prof]) && $profiles[$prof] > 0) ? $profiles[$prof] : 0;
+                $before = count($this->plan);
+                $this->upsert('faq', 'Preguntas frecuentes', 'question', $q, ['question' => $q, 'answer' => self::cell($c, 2), 'id_profile' => $idProfile]);
                 if (self::cell($c, 2) === '') {
-                    ++$empty;
+                    $this->plan[$before]['note'] = 'Sin respuesta: no se enseña en la ficha hasta que la tenga.';
                 }
-            }
-            $ok[] = 'Preguntas frecuentes: ' . $n . ' guardadas.';
-            if ($empty) {
-                $warn[] = $empty . ' preguntas no tienen respuesta. El asistente no las enseña hasta que la tengan.';
             }
         }
 
         if (!$found) {
             throw new Exception('El Excel no tiene ninguna de las hojas del cuestionario (Tienda, Cortes, Ocasiones, Productos, Packs, Preguntas frecuentes). Descarga el cuestionario desde esta pestaña y rellena ese.');
         }
-
-        return ['ok' => $ok, 'warn' => $warn];
     }
 }

@@ -30,7 +30,7 @@ class JrmData
                     'size_labels' => ['type' => 'text', 'label' => 'Nombre de cada tamaño', 'hint' => 'Opcional, en el mismo orden. Ej: Fino, Normal, Grueso'],
                     'has_bone' => ['type' => 'bool', 'label' => 'Lleva hueso', 'list' => true],
                     'yield_pct' => ['type' => 'int', 'label' => '% de carne aprovechable', 'default' => 100, 'list' => true, 'hint' => 'Sin hueso = 100. Chuletón con hueso, unos 75.'],
-                    'margin_g' => ['type' => 'int', 'label' => 'Gramos de más por pieza', 'default' => 50, 'list' => true, 'hint' => 'Se suman al peso para calcular el precio y el peso de envío de cada pieza.'],
+                    'margin_g' => ['type' => 'int', 'label' => 'Gramos de más por pieza (envío)', 'default' => 50, 'list' => true, 'hint' => 'Solo para el peso de envío. El precio es exacto: €/kg × peso anunciado.'],
                     'g_person' => ['type' => 'int', 'label' => 'Gramos de carne por adulto (comida normal)', 'default' => 250, 'list' => true],
                     'tip_brasa' => ['type' => 'textarea', 'label' => 'Consejo: a la brasa'],
                     'tip_plancha' => ['type' => 'textarea', 'label' => 'Consejo: a la plancha'],

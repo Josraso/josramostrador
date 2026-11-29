@@ -25,7 +25,7 @@ class Josramostrador extends Module
     {
         $this->name = 'josramostrador';
         $this->tab = 'front_office_features';
-        $this->version = '1.0.2';
+        $this->version = '1.1.0';
         $this->author = 'josra';
         $this->need_instance = 0;
         $this->bootstrap = true;
@@ -54,6 +54,7 @@ class Josramostrador extends Module
             'JRM_SHOW_CALC' => 1,
             'JRM_SHOW_ASSISTANT' => 1,
             'JRM_HIDE_NATIVE' => 1,
+            'JRM_FAB' => '',
             'JRM_INITIAL_STOCK' => 100,
             'JRM_METHODS' => 'A la brasa|A la plancha|En sartén|Al horno',
             'JRM_PACKS_TITLE' => 'Packs del carnicero',
@@ -111,6 +112,7 @@ class Josramostrador extends Module
         foreach (array_keys(self::defaults()) as $k) {
             Configuration::deleteByName($k);
         }
+        $this->dropPending();
         foreach (['JRM_ID_ATTR_GROUP', 'JRM_ID_VACUUM_PRODUCT'] as $k) {
             Configuration::deleteByName($k);
         }
@@ -283,7 +285,12 @@ class Josramostrador extends Module
                     $out .= $this->displayConfirmation('No había packs pendientes de crear.');
                 }
             } elseif ($tab === 'excel' && Tools::isSubmit('submitJrmImport')) {
+                $out .= $this->processUpload();
+            } elseif ($tab === 'excel' && Tools::isSubmit('submitJrmImportConfirm')) {
                 $out .= $this->processImport();
+            } elseif ($tab === 'excel' && Tools::getValue('jrm_import_cancel')) {
+                $this->dropPending();
+                $out .= $this->displayConfirmation('Importación cancelada. No se ha cambiado nada.');
             } elseif ($tab === 'stats' && Tools::getValue('jrm_stats_clear')) {
                 Db::getInstance()->execute('TRUNCATE TABLE `' . _DB_PREFIX_ . 'josramostrador_stat`');
                 $out .= $this->displayConfirmation('Estadísticas borradas.');
@@ -320,6 +327,8 @@ class Josramostrador extends Module
                 ['type' => 'text', 'name' => 'JRM_PHONES', 'label' => 'Teléfono o WhatsApp', 'desc' => 'Lo ofrece el asistente cuando no tiene la respuesta.'],
                 ['type' => 'text', 'name' => 'JRM_METHODS', 'label' => 'Formas de preparar', 'desc' => 'Cuatro textos separados por |, en el orden de los consejos de cada corte (brasa, plancha, sartén, horno).'],
                 $switch('JRM_SHOW_ASSISTANT', 'Mostrar el asistente'),
+                ['type' => 'select', 'name' => 'JRM_FAB', 'label' => 'Botón flotante del asistente', 'desc' => 'Por defecto el asistente se abre arriba, dentro de la ficha, para no cruzarse con WhatsApp u otros botones flotantes.',
+                    'options' => ['query' => [['id' => '', 'name' => 'Sin botón flotante (arriba, en la ficha)'], ['id' => 'right', 'name' => 'Flotante abajo a la derecha'], ['id' => 'left', 'name' => 'Flotante abajo a la izquierda']], 'id' => 'id', 'name' => 'name'], ],
                 $switch('JRM_SHOW_CALC', 'Mostrar la calculadora de comensales'),
                 ['type' => 'text', 'name' => 'JRM_CHILD_FACTOR', 'label' => 'Un niño come como (de un adulto)', 'class' => 'fixed-width-sm', 'desc' => '0,6 = un 60 %.'],
             ]],
@@ -389,6 +398,8 @@ class Josramostrador extends Module
                     }
                 } elseif (in_array($k, $ints, true)) {
                     $v = max(0, (int) $v);
+                } elseif ($k === 'JRM_FAB') {
+                    $v = in_array($v, ['right', 'left'], true) ? $v : '';
                 } else {
                     $v = trim(strip_tags((string) $v));
                 }
@@ -436,7 +447,7 @@ class Josramostrador extends Module
         return [
             'profile' => ['Cortes', 'corte', 'Cada corte guarda cómo se llama la pieza, los tamaños, el hueso, el margen de gramos y cuánto come una persona. Vale para todos sus productos.'],
             'occasion' => ['Ocasiones', 'ocasión', 'Los planes de la calculadora y del asistente. El multiplicador ajusta los gramos por adulto.'],
-            'product' => ['Productos por piezas', 'producto', 'Al guardar un producto se crean o actualizan sus combinaciones de tamaño con el precio cerrado: €/kg × (gramos + margen del corte), y ese peso para el envío. Los productos que ya tienen combinaciones de otros atributos no se tocan.'],
+            'product' => ['Productos por piezas', 'producto', 'Al guardar un producto se crean o actualizan sus combinaciones de tamaño con el precio exacto por kilo (1 kg a 10 € = 10 €, 2 kg = 20 €) y el peso de envío con el margen de gramos del corte. El precio se cambia aquí, no en la pestaña Precio de PrestaShop. Los productos que ya tienen combinaciones de otros atributos no se tocan.'],
             'pack' => ['Packs', 'pack', 'Ofertas cerradas con precio propio. Cada pack es un pack nativo de PrestaShop con sus piezas dentro, así el stock sale de las piezas. Se crea desactivado para que le pongas la foto.'],
             'faq' => ['Preguntas frecuentes', 'pregunta', 'El asistente las ofrece tal cual. Las que no tienen respuesta no se enseñan.'],
         ];
@@ -746,40 +757,126 @@ class Josramostrador extends Module
 
     /* ---------------- Excel ---------------- */
 
-    protected function renderExcel()
+    /** Vista previa pendiente de confirmar (se pinta en la pestaña Excel) */
+    protected $previewHtml = '';
+
+    protected function pendingFile()
     {
-        $html = '<div class="panel"><div class="panel-heading"><i class="icon-download"></i> Cuestionario en Excel</div>';
-        $html .= '<p>Descarga el cuestionario con lo que ya hay configurado, pásaselo al comercio para que lo rellene y súbelo aquí. Sirve también como copia de seguridad.</p>';
-        $html .= '<p><a class="btn btn-primary" href="' . $this->h($this->adminUrl(['jrm_tab' => 'excel', 'jrm_export' => 1])) . '"><i class="icon-download"></i> Descargar el cuestionario</a></p></div>';
+        $name = (string) Configuration::get('JRM_IMPORT_FILE');
+        if (!preg_match('/^jrm_import_[a-f0-9]{32}\.xlsx$/', $name)) {
+            return '';
+        }
+        $file = _PS_CACHE_DIR_ . $name;
 
-        $html .= '<div class="panel"><div class="panel-heading"><i class="icon-upload"></i> Importar</div>';
-        $html .= '<form method="post" enctype="multipart/form-data" action="' . $this->h($this->adminUrl(['jrm_tab' => 'excel'])) . '" class="form-horizontal">';
-        $html .= '<div class="form-group"><label class="control-label col-lg-3">Excel rellenado (.xlsx)</label><div class="col-lg-6"><input type="file" name="jrm_file" accept=".xlsx"></div></div>';
-        $html .= '<div class="form-group"><div class="col-lg-offset-3 col-lg-9"><div class="checkbox"><label><input type="checkbox" name="jrm_create" value="1" checked> Crear de cero, desactivados, los productos que no existan en la tienda</label></div>';
-        $html .= '<p class="help-block">Se buscan por referencia y, si no hay, por el nombre exacto. Los que ya existen se configuran pero no se tocan hasta que pulses "Generar combinaciones". Lo que ya está en el módulo se actualiza por nombre; no se borra nada.</p></div></div>';
-        $html .= '<div class="panel-footer"><button type="submit" name="submitJrmImport" value="1" class="btn btn-default pull-right"><i class="process-icon-upload"></i> Importar</button></div>';
-
-        return $html . '</form></div>';
+        return is_file($file) ? $file : '';
     }
 
-    protected function processImport()
+    protected function dropPending()
+    {
+        $file = $this->pendingFile();
+        if ($file) {
+            @unlink($file);
+        }
+        Configuration::deleteByName('JRM_IMPORT_FILE');
+    }
+
+    protected function renderExcel()
+    {
+        if ($this->previewHtml) {
+            return $this->previewHtml;
+        }
+        $html = '<div class="panel"><div class="panel-heading"><i class="icon-upload"></i> Subir el cuestionario del carnicero</div>';
+        $html .= '<p>Sube el Excel que te ha devuelto rellenado. Antes de cambiar nada verás qué se va a crear, qué se va a cambiar y qué se salta; solo se importa cuando pulses <strong>Importar</strong>.</p>';
+        $html .= '<form method="post" enctype="multipart/form-data" action="' . $this->h($this->adminUrl(['jrm_tab' => 'excel'])) . '" class="form-horizontal">';
+        $html .= '<div class="form-group"><label class="control-label col-lg-3">Excel rellenado (.xlsx)</label><div class="col-lg-6"><input type="file" name="jrm_file" accept=".xlsx"></div></div>';
+        $html .= '<p class="help-block">Entra lo de la tienda, los cortes, las ocasiones, los packs y las preguntas. De la hoja Productos solo se usan el precio por kilo, los tamaños y lo que hay que saber de los productos que ya tienes elegidos en la pestaña Productos: el módulo no crea productos. No se borra nada.</p>';
+        $html .= '<div class="panel-footer"><button type="submit" name="submitJrmImport" value="1" class="btn btn-default pull-right"><i class="process-icon-preview"></i> Ver qué se va a importar</button></div></form></div>';
+
+        $html .= '<div class="panel"><div class="panel-heading"><i class="icon-download"></i> Descargar el cuestionario</div>';
+        $html .= '<p>Con todo lo que ya hay configurado. Sirve para pasárselo al carnicero, para cambiar cosas en el Excel y volver a subirlo, o como copia de seguridad.</p>';
+        $html .= '<p><a class="btn btn-default" href="' . $this->h($this->adminUrl(['jrm_tab' => 'excel', 'jrm_export' => 1])) . '"><i class="icon-download"></i> Descargar el cuestionario</a></p></div>';
+
+        return $html;
+    }
+
+    protected function processUpload()
     {
         if (empty($_FILES['jrm_file']['tmp_name']) || !is_uploaded_file($_FILES['jrm_file']['tmp_name'])) {
-            return $this->displayError('No ha llegado ningún archivo. Elige el Excel y pulsa Importar.');
+            return $this->displayError('No ha llegado ningún archivo. Elige el Excel y pulsa "Ver qué se va a importar".');
         }
         if (Tools::strtolower(pathinfo($_FILES['jrm_file']['name'], PATHINFO_EXTENSION)) !== 'xlsx') {
             return $this->displayError('El archivo tiene que ser un Excel .xlsx. Si es .xls u .ods, ábrelo y guárdalo como "Libro de Excel (.xlsx)".');
         }
-        $res = JrmExcel::import($_FILES['jrm_file']['tmp_name'], (bool) Tools::getValue('jrm_create'));
-        $out = '';
-        if ($res['ok']) {
-            $out .= $this->displayConfirmation('Excel importado:<br>' . implode('<br>', array_map([$this, 'h'], $res['ok'])));
+        $this->dropPending();
+        $name = 'jrm_import_' . md5(uniqid('', true) . mt_rand()) . '.xlsx';
+        if (!move_uploaded_file($_FILES['jrm_file']['tmp_name'], _PS_CACHE_DIR_ . $name)) {
+            return $this->displayError('No se ha podido guardar el Excel en la carpeta de caché de la tienda (' . $this->h(_PS_CACHE_DIR_) . '). Revisa que PHP pueda escribir en ella.');
         }
-        if ($res['warn']) {
-            $out .= $this->displayWarning(implode('<br>', array_map([$this, 'h'], $res['warn'])));
+        Configuration::updateValue('JRM_IMPORT_FILE', $name);
+        $plan = JrmExcel::preview(_PS_CACHE_DIR_ . $name);
+        $this->previewHtml = $this->renderPlan($plan, true);
+
+        return '';
+    }
+
+    protected function processImport()
+    {
+        $file = $this->pendingFile();
+        if (!$file || Tools::getValue('jrm_import_key') !== Configuration::get('JRM_IMPORT_FILE')) {
+            return $this->displayError('La vista previa ha caducado o ya se importó. Vuelve a subir el Excel.');
+        }
+        $plan = JrmExcel::import($file);
+        $this->dropPending();
+        $this->previewHtml = $this->renderPlan($plan, false);
+
+        return $this->displayConfirmation('Excel importado.');
+    }
+
+    /** Tabla con lo que se importa: hoja, qué, acción y cambios */
+    protected function renderPlan(array $plan, $isPreview)
+    {
+        $labels = ['new' => ['Nuevo', 'success'], 'update' => ['Cambia', 'warning'], 'same' => ['Igual', 'default'], 'skip' => ['Se salta', 'danger']];
+        $count = ['new' => 0, 'update' => 0, 'same' => 0, 'skip' => 0];
+        foreach ($plan as $p) {
+            ++$count[$p['action']];
+        }
+        $html = '<div class="panel"><div class="panel-heading"><i class="icon-eye"></i> ' . ($isPreview ? 'Esto es lo que se va a importar' : 'Esto es lo que se ha importado') . '</div>';
+        $html .= '<p>';
+        foreach ($count as $k => $n) {
+            $html .= '<span class="label label-' . $labels[$k][1] . '">' . $labels[$k][0] . ': ' . $n . '</span> ';
+        }
+        $html .= '</p>';
+        if (!$plan) {
+            $html .= '<p class="alert alert-info">El Excel no tenía filas que importar.</p>';
+        } else {
+            $html .= '<div class="table-responsive"><table class="table"><thead><tr><th>Hoja</th><th>Qué</th><th></th><th>Cambios</th></tr></thead><tbody>';
+            foreach ($plan as $p) {
+                if ($p['action'] === 'same' && !$p['note']) {
+                    continue;
+                }
+                $det = '';
+                foreach ($p['changes'] as $label => $ch) {
+                    $det .= '<div><strong>' . $this->h($label) . ':</strong> ' . ($ch[0] !== '' ? '<span class="text-muted" style="text-decoration:line-through">' . $this->h($ch[0]) . '</span> → ' : '') . $this->h($ch[1]) . '</div>';
+                }
+                if ($p['note']) {
+                    $det .= '<div class="text-muted">' . $this->h($p['note']) . '</div>';
+                }
+                $html .= '<tr><td>' . $this->h($p['sheet']) . '</td><td>' . $this->h($p['name']) . '</td><td><span class="label label-' . $labels[$p['action']][1] . '">' . $labels[$p['action']][0] . '</span></td><td>' . $det . '</td></tr>';
+            }
+            $html .= '</tbody></table></div>';
+            if ($count['same']) {
+                $html .= '<p class="help-block">' . $count['same'] . ' filas ya estaban igual y no se muestran.</p>';
+            }
+        }
+        if ($isPreview) {
+            $html .= '<form method="post" action="' . $this->h($this->adminUrl(['jrm_tab' => 'excel'])) . '"><input type="hidden" name="jrm_import_key" value="' . $this->h(Configuration::get('JRM_IMPORT_FILE')) . '">';
+            $html .= '<div class="panel-footer"><a class="btn btn-default" href="' . $this->h($this->adminUrl(['jrm_tab' => 'excel', 'jrm_import_cancel' => 1])) . '"><i class="process-icon-cancel"></i> Cancelar</a>';
+            $html .= '<button type="submit" name="submitJrmImportConfirm" value="1" class="btn btn-primary pull-right"' . ($count['new'] + $count['update'] ? '' : ' disabled') . '><i class="process-icon-save"></i> Importar</button></div></form>';
+        } else {
+            $html .= '<div class="panel-footer"><a class="btn btn-default" href="' . $this->h($this->adminUrl(['jrm_tab' => 'excel'])) . '"><i class="process-icon-back"></i> Volver</a></div>';
         }
 
-        return $out ?: $this->displayWarning('El Excel no tenía filas que importar.');
+        return $html . '</div>';
     }
 
     /* ---------------- Estadísticas ---------------- */
@@ -1058,6 +1155,7 @@ class Josramostrador extends Module
             'showCalc' => (int) Configuration::get('JRM_SHOW_CALC'),
             'showAssistant' => (int) Configuration::get('JRM_SHOW_ASSISTANT'),
             'hideNative' => (int) Configuration::get('JRM_HIDE_NATIVE'),
+            'fab' => in_array(Configuration::get('JRM_FAB'), ['right', 'left'], true) ? Configuration::get('JRM_FAB') : '',
             'texts' => [
                 'assistant' => (string) Configuration::get('JRM_ASSISTANT_NAME'),
                 'ask' => (string) Configuration::get('JRM_ASK_LABEL'),

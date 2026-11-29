@@ -83,8 +83,20 @@
   var root = document.createElement('section');
   root.className = 'jrm';
   root.setAttribute('aria-label', 'Compra por piezas');
+  var tol = Math.max(0, D.tolerance || 0);
   root.innerHTML =
-    '<div class="jrm-step"><div class="jrm-label"><b>1. Elige el tamaño</b><span class="jrm-hint">' + esc(eur(D.priceKg)) + '/kg</span></div><div class="jrm-grid" data-r="sizes"></div></div>' +
+    // Ayuda arriba: asistente y calculadora (sin botones flotantes que se crucen con otros)
+    ((D.showAssistant || D.showCalc) ? '<div class="jrm-help">' +
+      (D.showAssistant ? '<button type="button" class="jrm-help__btn jrm-help__btn--main" data-r="open-chat" aria-expanded="false"><span class="jrm-help__dot" aria-hidden="true"></span>' + esc(D.texts.ask || D.texts.assistant) + '</button>' : '') +
+      (D.showCalc ? '<button type="button" class="jrm-help__btn" data-r="open-calc" aria-expanded="false">¿Cuánto pido? Calcúlalo</button>' : '') +
+    '</div><div data-r="chat-slot"></div>' : '') +
+    (D.showCalc ? '<div class="jrm-calc" data-r="calc" hidden><b class="jrm-calc__title">¿Cuánto necesitas?</b>' +
+      '<div class="jrm-calc__grid"><label>Adultos<input type="number" min="0" max="99" value="4" inputmode="numeric" data-r="adults"></label>' +
+      '<label>Niños<input type="number" min="0" max="99" value="0" inputmode="numeric" data-r="kids"></label></div>' +
+      '<div class="jrm-calc__occ"><span>¿Qué plan tenéis?</span><div class="jrm-chips" data-r="occ"></div></div>' +
+      '<div class="jrm-recs" data-r="recs"></div><p class="jrm-note" data-r="calc-note"></p></div>' : '') +
+    '<div class="jrm-step"><div class="jrm-label"><b>1. Elige el tamaño</b><span class="jrm-hint">' + esc(eur(D.priceKg)) + '/kg</span></div><div class="jrm-grid" data-r="sizes"></div>' +
+      '<p class="jrm-approx"><b>~</b> peso aproximado: se corta a mano' + (tol ? ' (±' + tol + ' %)' : '') + '. Pagas el precio de la tarjeta, ni más ni menos.</p></div>' +
     '<div class="jrm-step"><div class="jrm-label"><b>2. ¿' + (fem ? 'Cuántas' : 'Cuántos') + ' ' + esc(P.plural) + '?</b></div>' +
       '<div class="jrm-qty"><div class="jrm-stepper"><button type="button" data-r="minus" aria-label="Una menos">−</button><output data-r="qty" aria-live="polite"></output><button type="button" data-r="plus" aria-label="Una más">+</button></div>' +
       '<div class="jrm-quick" data-r="quick"></div></div></div>' +
@@ -94,15 +106,6 @@
     (D.shipping ? '<div class="jrm-ship" data-r="ship"></div>' : '') +
     '<div class="jrm-actions"><button type="button" class="jrm-btn" data-r="add">Añadir al carrito</button></div>' +
     '<div class="jrm-msg" data-r="msg" role="status"></div>' +
-    '<div class="jrm-links">' +
-      (D.showCalc ? '<button type="button" class="jrm-link" data-r="open-calc" aria-expanded="false">¿No sabes cuánto pedir? Calcúlalo</button>' : '') +
-      (D.showAssistant ? '<button type="button" class="jrm-link" data-r="open-chat">' + esc(D.texts.ask || D.texts.assistant) + '</button>' : '') +
-    '</div>' +
-    (D.showCalc ? '<div class="jrm-calc" data-r="calc" hidden><b class="jrm-calc__title">¿Cuánto necesitas?</b>' +
-      '<div class="jrm-calc__grid"><label>Adultos<input type="number" min="0" max="99" value="4" inputmode="numeric" data-r="adults"></label>' +
-      '<label>Niños<input type="number" min="0" max="99" value="0" inputmode="numeric" data-r="kids"></label></div>' +
-      '<div class="jrm-calc__occ"><span>¿Qué plan tenéis?</span><div class="jrm-chips" data-r="occ"></div></div>' +
-      '<div class="jrm-recs" data-r="recs"></div><p class="jrm-note" data-r="calc-note"></p></div>' : '') +
     (D.faq.length ? '<div class="jrm-faq"><b>Preguntas frecuentes</b>' + D.faq.map(function (f) {
       return '<details><summary>' + esc(f.q) + '</summary><p>' + esc(f.a) + '</p></details>';
     }).join('') + '</div>' : '');
@@ -195,16 +198,15 @@
 
   function renderSummary() {
     var s = sizeBy(state.size), q = state.qty;
-    var tol = Math.max(0, D.tolerance || 0);
     var lo = Math.round(s.g * (1 - tol / 100)), hi = Math.round(s.g * (1 + tol / 100));
     var ppl = Math.max(1, Math.round(persons(s.g) * q));
     var vac = useVac() ? D.vacuum.price * q : 0;
     var total = s.price * q + vac;
     var weightTxt = tol ? 'Cada pieza pesa entre ' + kg(lo) + ' y ' + kg(hi) + '. ' : '';
     R('summary').innerHTML =
-      '<p class="jrm-summary__big">Te llevas ' + q + ' ' + esc(pieceName(q)) + ' de unos ' + esc(kg(s.g)) + (q > 1 ? (fem ? ' cada una' : ' cada uno') : '') +
-        ' (' + esc(kg(s.g * q)) + ' en total). Da para unas ' + ppl + ' ' + (ppl === 1 ? 'persona' : 'personas') + '.</p>' +
-      '<div class="jrm-row"><span>' + q + ' × ' + esc(eur(s.price)) + '</span><span>' + esc(eur(D.priceKg)) + '/kg de referencia</span></div>' +
+      '<p class="jrm-summary__big">Te llevas ' + q + ' ' + esc(pieceName(q)) + ' de ~' + esc(kg(s.g)) + (q > 1 ? (fem ? ' cada una' : ' cada uno') : '') +
+        ' (~' + esc(kg(s.g * q)) + ' en total). Da para unas ' + ppl + ' ' + (ppl === 1 ? 'persona' : 'personas') + '.</p>' +
+      '<div class="jrm-row"><span>' + q + ' × ' + esc(eur(s.price)) + '</span><span>a ' + esc(eur(D.priceKg)) + '/kg</span></div>' +
       (vac ? '<div class="jrm-row"><span>Envasado al vacío, ' + q + ' × ' + esc(eur(D.vacuum.price)) + '</span><span>' + esc(eur(vac)) + '</span></div>' : '') +
       '<div class="jrm-total">' + esc(eur(total)) + '</div>' +
       '<p class="jrm-note">' + esc(weightTxt) + 'Precio cerrado: pagas esto y listo.</p>';
@@ -345,7 +347,13 @@
   /* ---------------- Calculadora ---------------- */
 
   function need(adults, kids, m) { return (adults + (D.child || 0.6) * kids) * P.gPerson * m; }
-  function piecesFor(g, grams) { return Math.max(1, Math.round(grams / (g * P.yield / 100))); }
+  /** Piezas para cubrir los gramos de carne: redondea, pero nunca se queda por debajo del 90 % */
+  function piecesFor(g, grams) {
+    var gross = grams / (P.yield / 100);
+    var n = Math.max(1, Math.round(gross / g));
+    if (n * g < gross * 0.9) { n++; }
+    return n;
+  }
 
   function renderCalc() {
     var box = R('calc'); if (!box || box.hidden) { return; }
@@ -357,17 +365,26 @@
     var grams = need(a, k, o.m);
     if (grams <= 0) { R('recs').innerHTML = '<p class="jrm-note">Dime cuántos sois y te digo cuánto pedir.</p>'; R('calc-note').textContent = ''; return; }
     var av = sizes.filter(function (s) { return s.available; });
+    var gross = grams / (P.yield / 100);
     var opts = av.map(function (s) {
-      var exact = grams / (s.g * P.yield / 100), n = Math.max(1, Math.round(exact));
-      return { s: s, n: n, waste: Math.abs(n - exact) };
+      var n = piecesFor(s.g, grams);
+      return { s: s, n: n, off: Math.abs(n * s.g - gross) };
     });
     if (!opts.length) { R('recs').innerHTML = '<p class="jrm-note">Ahora mismo no hay tamaños disponibles.</p>'; return; }
-    var best = opts.reduce(function (b, x) { return x.waste < b.waste ? x : b; }, opts[0]);
-    R('recs').innerHTML = opts.map(function (x) {
-      return '<div class="jrm-rec' + (x === best ? ' is-best' : '') + '"><div><b>' + x.n + ' ' + esc(pieceName(x.n)) + ' de ~' + esc(kg(x.s.g)) + (x === best ? ' · te lo recomiendo' : '') + '</b>' +
-        '<span class="jrm-note">' + esc(eur(x.s.price * x.n)) + ' · si sois de repetir, ' + (x.n + 1) + '</span></div>' +
-        '<button type="button" class="jrm-btn jrm-btn--sm" data-g="' + x.s.g + '" data-n="' + x.n + '">Añadir</button></div>';
-    }).join('');
+    // Las 3 que más se ajustan, ordenadas de pieza pequeña a grande
+    var top = opts.slice().sort(function (x, y) { return x.off - y.off; }).slice(0, 3);
+    var best = top[0];
+    top.sort(function (x, y) { return x.s.g - y.s.g; });
+    R('recs').innerHTML = '<p class="jrm-note">Necesitáis unos ' + esc(kg(Math.round(gross / 50) * 50)) + (P.bone && P.yield < 100 ? ' contando el hueso' : '') + '. Estas son las opciones:</p>' +
+      top.map(function (x) {
+        var more = x.n + 1;
+        return '<div class="jrm-rec' + (x === best ? ' is-best' : '') + '">' +
+          '<div class="jrm-rec__txt">' + (x === best ? '<span class="jrm-rec__tag">Te lo recomiendo</span>' : '') +
+          '<b>' + x.n + ' ' + esc(pieceName(x.n)) + ' de ~' + esc(kg(x.s.g)) + '</b>' +
+          '<span class="jrm-note">~' + esc(kg(x.n * x.s.g)) + ' en total · ' + x.n + ' × ' + esc(eur(x.s.price)) + ' = <b>' + esc(eur(x.s.price * x.n)) + '</b></span></div>' +
+          '<div class="jrm-rec__btns"><button type="button" class="jrm-btn jrm-btn--sm" data-g="' + x.s.g + '" data-n="' + x.n + '">Añadir ' + x.n + '</button>' +
+          '<button type="button" class="jrm-btn jrm-btn--sm jrm-btn--ghost" data-g="' + x.s.g + '" data-n="' + more + '" title="Si sois de repetir">' + more + ' para repetir · ' + esc(eur(x.s.price * more)) + '</button></div></div>';
+      }).join('');
     var ppl = a + k;
     R('calc-note').textContent = 'Cuento ' + Math.round(P.gPerson * o.m) + ' g por adulto (' + o.name.toLowerCase() + ') y un ' + Math.round((D.child || 0.6) * 100) +
       ' % de eso por niño' + (P.bone && P.yield < 100 ? ', y que el hueso se lleva un ' + (100 - P.yield) + ' %' : '') + '. Es una recomendación para ' + ppl + ' ' + (ppl === 1 ? 'persona' : 'personas') + ', no una regla.';
@@ -378,20 +395,29 @@
   var chatEl = null, fab = null;
   var chat = { people: 0, kids: 0, occ: null, method: null, n: 0, g: 0 };
 
+  /**
+   * El chat se abre dentro de la ficha, debajo del botón de arriba, para no cruzarse con los botones
+   * flotantes de la tienda (WhatsApp, volver arriba...). El botón flotante es opcional.
+   */
   function buildChat() {
-    fab = document.createElement('button');
-    fab.type = 'button'; fab.className = 'jrm-fab'; fab.setAttribute('aria-expanded', 'false');
-    fab.textContent = D.texts.ask || D.texts.assistant;
     chatEl = document.createElement('div');
-    chatEl.className = 'jrm-chat'; chatEl.hidden = true;
-    chatEl.setAttribute('role', 'dialog'); chatEl.setAttribute('aria-label', D.texts.assistant || 'Asistente');
+    chatEl.className = 'jrm-chat' + (D.fab ? ' jrm-chat--float jrm-chat--' + D.fab : ' jrm-chat--inline'); chatEl.hidden = true;
+    chatEl.setAttribute('role', 'region'); chatEl.setAttribute('aria-label', D.texts.assistant || 'Asistente');
     chatEl.innerHTML = '<div class="jrm-chat__head"><b>' + esc(D.texts.assistant) + '</b><button type="button" aria-label="Cerrar" data-c="close">×</button></div>' +
       '<div class="jrm-chat__msgs" data-c="msgs"></div><div class="jrm-chat__opts" data-c="opts"></div>';
-    document.body.appendChild(fab); document.body.appendChild(chatEl);
-    fab.addEventListener('click', function () { if (chatEl.hidden) { openChat(); } else { closeChat(); } });
+    if (D.fab) {
+      fab = document.createElement('button');
+      fab.type = 'button'; fab.className = 'jrm-fab jrm-fab--' + D.fab; fab.setAttribute('aria-expanded', 'false');
+      fab.textContent = D.texts.ask || D.texts.assistant;
+      document.body.appendChild(fab); document.body.appendChild(chatEl);
+      fab.addEventListener('click', function () { if (chatEl.hidden) { openChat(); } else { closeChat(); } });
+    } else {
+      (R('chat-slot') || root).appendChild(chatEl);
+    }
     chatEl.querySelector('[data-c="close"]').addEventListener('click', closeChat);
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !chatEl.hidden) { closeChat(); } });
   }
+  function chatToggles() { return [fab, R('open-chat')].filter(Boolean); }
   function C(n) { return chatEl.querySelector('[data-c="' + n + '"]'); }
   function bot(html, me) {
     var d = document.createElement('div');
@@ -411,11 +437,18 @@
     });
   }
   function openChat() {
-    chatEl.hidden = false; fab.setAttribute('aria-expanded', 'true');
+    chatEl.hidden = false;
+    chatToggles().forEach(function (b) { b.setAttribute('aria-expanded', 'true'); });
     if (!C('msgs').children.length) { chatStart(); stat('chat', ''); }
-    var first = C('opts').querySelector('button'); if (first) { first.focus(); }
+    var first = C('opts').querySelector('button'); if (first) { first.focus({ preventScroll: true }); }
+    if (!D.fab && chatEl.scrollIntoView) { chatEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
   }
-  function closeChat() { chatEl.hidden = true; fab.setAttribute('aria-expanded', 'false'); fab.focus(); }
+  function closeChat() {
+    chatEl.hidden = true;
+    var t = chatToggles();
+    t.forEach(function (b) { b.setAttribute('aria-expanded', 'false'); });
+    if (t[0]) { t[0].focus(); }
+  }
 
   function chatStart() {
     C('msgs').innerHTML = '';
@@ -527,7 +560,7 @@
       var box = R('calc'); box.hidden = !box.hidden; t.setAttribute('aria-expanded', String(!box.hidden));
       if (!box.hidden) { renderCalc(); stat('calc', ''); }
     } else if (t.getAttribute('data-r') === 'open-chat') {
-      openChat();
+      if (chatEl && !chatEl.hidden) { closeChat(); } else if (chatEl) { openChat(); }
     } else if (t.hasAttribute('data-o')) {
       state.occ = +t.getAttribute('data-o'); renderCalc();
     } else if (t.hasAttribute('data-g') && t.hasAttribute('data-n') && t.closest('[data-r="recs"]')) {
