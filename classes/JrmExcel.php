@@ -187,9 +187,18 @@ class JrmExcel
                 $productName = $name;
                 $idProduct = 0;
             }
+            // Otras formas de hacerlo que no tienen columna propia: van con lo que debe saber el cliente
+            $info = $txt(isset($m['info']) ? $m['info'] : '');
+            foreach ((isset($m['more']) && is_array($m['more']) ? $m['more'] : []) as $way) {
+                $wn = $txt(isset($way['n']) ? $way['n'] : '');
+                $wt = $txt(isset($way['t']) ? $way['t'] : '');
+                if ($wn !== '' && $wt !== '') {
+                    $info .= ($info !== '' ? "\n" : '') . $wn . ': ' . $wt;
+                }
+            }
             $price = isset($m['price']) ? $num($m['price']) : 0;
             $d['products'][] = [$productName, '', $name, implode(', ', array_keys($sizes)), $price > 0 ? $price : '',
-                isset($m['vac']) ? (!empty($m['vac']) ? 'Sí' : 'No') : '', '', $txt(isset($m['info']) ? $m['info'] : ''), $idProduct ?: '', ];
+                isset($m['vac']) ? (!empty($m['vac']) ? 'Sí' : 'No') : '', '', $info, $idProduct ?: '', ];
             foreach ((isset($m['packs']) && is_array($m['packs']) ? $m['packs'] : []) as $pk) {
                 $pieces = isset($pk['pieces']) ? (int) $pk['pieces'] : 0;
                 $g = isset($pk['g']) ? (int) $pk['g'] : 0;

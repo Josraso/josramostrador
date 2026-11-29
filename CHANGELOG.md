@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.1 - 2026-11-29
+
+- Cuestionario: los tamaños se eligen tocando los pesos que corta (100 g, 250 g, 1 kg...), con cuántos salen de un kilo debajo y el visto en los marcados. Se puede escribir otro peso. Ya no hay que elegir entre "de un kilo saco" y "cada pieza pesa".
+- No deja seguir sin marcar al menos un peso.
+- Al acabar cada carne sale cómo lo verá el cliente, como en la ficha (peso, para cuántos, precio por pieza y un ejemplo con el total), y debajo todo lo contado con un botón "Cambiar" en cada cosa que lleva directo a esa pregunta y vuelve al resumen.
+- Una carne ya hecha se abre en su resumen para cambiar lo que sea, sin ir atrás pregunta a pregunta.
+- Consejos: puede añadir otras formas de hacerlo (guisado, rebozado...). En el Excel van con lo que debe saber el cliente.
+- Fuera la pregunta de los packs.
+
 ## 1.3.0 - 2026-11-29
 
 - Cuestionario web para el carnicero, en lugar de rellenar el Excel: pregunta paso a paso, con botones grandes, y enseña cómo lo verá el cliente.

@@ -104,7 +104,7 @@
   });
 
   /* ---------------- Pantallas ---------------- */
-  var MEAT_STEPS = ['name', 'piece', 'sizes', 'margin', 'bone', 'person', 'price', 'vac', 'tips', 'info', 'packs', 'summary'];
+  var MEAT_STEPS = ['name', 'piece', 'sizes', 'margin', 'bone', 'person', 'price', 'vac', 'tips', 'info', 'summary'];
   var GEN_STEPS = ['occ', 'child', 'faq', 'shop', 'end'];
 
   function parse(id) {
@@ -135,6 +135,7 @@
   }
   function go(id) {
     if (!id) { return; }
+    if (D.ret && (id === D.ret || id === 'pick' || parse(id).meat !== parse(D.ret).meat)) { delete D.ret; }
     D.at = id; touch(); save(); render();
     window.scrollTo(0, 0);
   }
@@ -213,46 +214,52 @@
     chip: function (n, v, m) { m.fem = v === '1'; return true; }
   });
 
-  var REFS = [{ v: 250, l: '250 g' }, { v: 500, l: '500 g' }, { v: 1000, l: '1 kg' }, { v: 2000, l: '2 kg' }];
+  var WEIGHTS = [100, 125, 150, 200, 250, 300, 350, 400, 500, 600, 700, 800, 1000, 1200, 1500, 2000];
+  function perKilo(m, g) {
+    var x = 1000 / g;
+    if (x < 1) { return 'más de un kilo cada ' + (m.fem ? 'una' : 'uno'); }
+    if (x === 1) { return (m.fem ? 'una' : 'uno') + ' de un kilo'; }
+    if (x > 1 && x < 2) { return g >= 800 ? 'casi un kilo' : 'más de medio kilo'; }
+    if (Math.abs(x - Math.round(x)) < 0.05) { return 'salen ' + Math.round(x) + ' en un kilo'; }
+    return 'salen ' + Math.floor(x) + ' o ' + Math.ceil(x) + ' en un kilo';
+  }
+  function gramsOf(m) {
+    // Lo de versiones anteriores ("de 1 kg saco 4") se pasa a peso por pieza
+    m.sizes = m.sizes.map(function (z) { return { mode: 'g', g: sizeG(z), label: z.label || '' }; }).filter(function (z) { return z.g > 0; });
+    return m.sizes.map(function (z) { return z.g; });
+  }
   meatScreen('sizes', function (m) {
-    if (!m.sizes.length) { m.sizes.push({ mode: 'ref', ref: 1000, n: 4, label: '' }); }
-    var h = crumb(m) + q('¿Cómo cortas ' + esc(lower(m.name)) + '?', 'Piensa en una cantidad que conozcas bien y dime cuántas piezas te salen. Si cortas de varios gruesos, añade uno por cada grueso.');
-    h += m.sizes.map(function (z, i) {
-      var g = sizeG(z);
-      var r = '<div class="jrs-size"><div class="jrs-size__h">Tamaño ' + (i + 1) + (m.sizes.length > 1 ? ' <button type="button" class="jrs-link" data-act="rmsize" data-i="' + i + '">Quitar</button>' : '') + '</div>';
-      if (z.mode === 'g') {
-        r += '<div class="jrs-lbl">Cada pieza pesa más o menos</div>' + stepper('g' + i, wt(g || 0)) +
-          '<button type="button" class="jrs-link" data-act="mode" data-i="' + i + '">Mejor te digo cuántas saco de un peso</button>';
-      } else {
-        r += '<div class="jrs-lbl">De</div>' + chips('ref' + i, REFS, z.ref || 1000) +
-          '<div class="jrs-lbl">saco</div>' + stepper('n' + i, (z.n || 1) + ' ' + piece(m, z.n || 1)) +
-          '<button type="button" class="jrs-link" data-act="mode" data-i="' + i + '">Prefiero decir lo que pesa cada pieza</button>';
-      }
-      r += '<div class="jrs-res">Cada ' + esc(m.singular || 'pieza') + ': <b>~' + esc(wt(g)) + '</b></div>';
-      r += '<div class="jrs-lbl">¿Tiene nombre este tamaño? (si no, déjalo vacío)</div>' + input('label' + i, z.label, 'Ej: Fino, Normal, Grueso');
-      return r + '</div>';
-    }).join('');
-    h += '<button type="button" class="jrs-btn jrs-btn--ghost jrs-btn--sm" data-act="addsize">+ Otro tamaño</button>';
-    h += preview('<div class="jrs-tags">' + sizes(m).map(function (z) {
-      return '<span class="jrs-tag">' + (z.label ? esc(z.label) + ' · ' : '') + '~' + esc(wt(z.g)) + (num(m.price) ? ' · ' + esc(eur(priceOf(m, z.g))) : '') + '</span>';
-    }).join('') + '</div>');
+    var sel = gramsOf(m), list = WEIGHTS.slice();
+    sel.forEach(function (g) { if (list.indexOf(g) < 0) { list.push(g); } });
+    list.sort(function (a, b) { return a - b; });
+    var h = crumb(m) + q('¿De qué peso cortas cada ' + esc(m.singular || 'pieza') + '?', 'Toca <b>todos</b> los pesos que cortas: uno o varios. Debajo de cada peso pone cuántos salen de un kilo, por si te ayuda.');
+    h += '<div class="jrs-wts">' + list.map(function (g) {
+      var on = sel.indexOf(g) >= 0;
+      return '<button type="button" class="jrs-wt' + (on ? ' is-on' : '') + '" data-act="tg" data-g="' + g + '" aria-pressed="' + on + '"><i>' + (on ? '✓' : '') + '</i><b>~' + esc(wt(g)) + '</b><small>' + esc(perKilo(m, g)) + '</small></button>';
+    }).join('') + '</div>';
+    h += '<div class="jrs-lbl">¿Otro peso que no está? Escríbelo en gramos</div><div class="jrs-row">' + input('otherg', '', 'Ej: 450', 'num') + '<span>g</span><button type="button" class="jrs-btn jrs-btn--sm" data-act="addg">Añadir</button></div>';
+    h += sel.length
+      ? '<div class="jrs-ok">Has marcado: <b>' + sel.sort(function (a, b) { return a - b; }).map(function (g) { return '~' + wt(g); }).map(esc).join(', ') + '</b>. Se guarda solo.</div>'
+      : '<p class="jrs-warn" data-s="nosize">Todavía no has marcado ningún peso.</p>';
     return h;
   }, {
-    chip: function (n, v, m) { var i = +n.slice(3); m.sizes[i].ref = +v; return true; },
-    step: function (n, d, m) {
-      var i = +n.slice(1), z = m.sizes[i];
-      if (n.charAt(0) === 'n') { z.n = Math.max(1, Math.min(60, (z.n || 1) + d)); }
-      else { z.g = Math.max(25, Math.min(5000, (sizeG(z) || 250) + d * (sizeG(z) >= 1000 ? 100 : 25))); }
-      return true;
-    },
-    input: function (n, v, m) { var i = +n.slice(5); if (m.sizes[i]) { m.sizes[i].label = v; } },
     act: function (a, el, m) {
-      var i = +el.getAttribute('data-i');
-      if (a === 'addsize') { m.sizes.push({ mode: 'ref', ref: 1000, n: 4, label: '' }); }
-      if (a === 'rmsize') { m.sizes.splice(i, 1); }
-      if (a === 'mode') { var z = m.sizes[i]; if (z.mode === 'g') { z.mode = 'ref'; } else { z.g = sizeG(z); z.mode = 'g'; } }
-      return true;
-    }
+      var sel = gramsOf(m), g;
+      if (a === 'tg') {
+        g = +el.getAttribute('data-g');
+        var k = sel.indexOf(g);
+        if (k >= 0) { m.sizes.splice(k, 1); } else { m.sizes.push({ mode: 'g', g: g, label: '' }); }
+        return true;
+      }
+      if (a === 'addg') {
+        var inp = root.querySelector('[data-in="otherg"]');
+        g = Math.round(num(inp ? inp.value : '') / 5) * 5;
+        if (g < 25 || g > 5000) { if (inp) { inp.focus(); } return false; }
+        if (sel.indexOf(g) < 0) { m.sizes.push({ mode: 'g', g: g, label: '' }); }
+        return true;
+      }
+    },
+    input: function () { return 'none'; }
   });
 
   meatScreen('margin', function (m) {
@@ -302,11 +309,29 @@
   }, { chip: function (n, v, m) { m.vac = v === '1'; return true; } });
 
   meatScreen('tips', function (m) {
+    m.more = m.more || [];
     return crumb(m) + q('¿Cómo le dices al cliente que lo haga?', 'Lo que le contarías en el mostrador. Si de alguna forma no se hace, déjalo en blanco.') +
       TIPKEYS.map(function (k, i) {
         return '<div class="jrs-lbl">' + esc(METHODS[i]) + '</div>' + area('tip_' + k, m.tips[k], i === 0 ? 'Ej: Sácalo una hora antes, brasa fuerte, 4 minutos por lado y sal gorda al final.' : '');
-      }).join('');
-  }, { input: function (n, v, m) { m.tips[n.slice(4)] = v; } });
+      }).join('') +
+      m.more.map(function (x, i) {
+        return '<div class="jrs-size"><div class="jrs-size__h">Otra forma <button type="button" class="jrs-link" data-act="rmway" data-i="' + i + '">Quitar</button></div>' +
+          '<div class="jrs-lbl">¿Cuál?</div>' + input('wn' + i, x.n, 'Ej: Guisado, Rebozado, Al vino') +
+          '<div class="jrs-lbl">¿Cómo se hace?</div>' + area('wt' + i, x.t, '') + '</div>';
+      }).join('') +
+      '<button type="button" class="jrs-btn jrs-btn--ghost jrs-btn--sm" data-act="addway">+ Sé otra forma de hacerlo</button>';
+  }, {
+    input: function (n, v, m) {
+      if (n.indexOf('tip_') === 0) { m.tips[n.slice(4)] = v; return; }
+      var x = m.more[+n.slice(2)];
+      if (x) { x[n.charAt(1) === 'n' ? 'n' : 't'] = v; }
+    },
+    act: function (a, el, m) {
+      if (a === 'addway') { m.more.push({ n: '', t: '' }); }
+      if (a === 'rmway') { m.more.splice(+el.getAttribute('data-i'), 1); }
+      return true;
+    }
+  });
 
   meatScreen('info', function (m) {
     return crumb(m) + q('¿Algo que deba saber el cliente?', 'Raza, de dónde viene, cuántos días de maduración, si es de pasto… Lo que le contarías para que se lo lleve.') +
@@ -339,22 +364,45 @@
     }
   });
 
+  function editRow(label, value, step) {
+    return '<div class="jrs-edit"><span><small>' + esc(label) + '</small>' + value + '</span><button type="button" class="jrs-btn jrs-btn--ghost jrs-btn--sm" data-act="edit" data-step="' + step + '">Cambiar</button></div>';
+  }
   meatScreen('summary', function (m) {
-    var zs = sizes(m);
-    var h = crumb(m) + q('Así queda ' + esc(lower(m.name)), 'Mira que todo tenga sentido. Si algo no cuadra, dale a Atrás y cámbialo.');
-    h += '<div class="jrs-sum">' + zs.map(function (z) {
-      return '<div class="jrs-sum__r"><span>' + (z.label ? esc(z.label) + ' · ' : '') + '1 ' + esc(piece(m, 1)) + ' de ~' + esc(wt(z.g)) + '<small>Da para ' + esc(personsText(persons(m, z.g))) + '</small></span><b>' + (num(m.price) ? esc(eur(priceOf(m, z.g))) : '¿precio?') + '</b></div>';
-    }).join('') + '</div>';
-    h += '<ul class="jrs-list">' +
-      '<li>' + (m.bone ? 'Lleva hueso (un ' + esc(m.bonePct) + ' %).' : 'Sin hueso.') + '</li>' +
-      '<li>' + esc(m.gPerson || 250) + ' g de carne por persona en una comida normal.</li>' +
-      '<li>' + (m.vac ? 'Se puede pedir al vacío.' : 'No se envasa al vacío.') + '</li>' +
-      (m.packs.length ? '<li>' + m.packs.length + ' pack' + (m.packs.length > 1 ? 's' : '') + ': ' + m.packs.map(function (pk) { return (pk.pieces || 0) + ' × ~' + wt(pk.g || 0) + ' por ' + eur(num(pk.price)); }).map(esc).join('; ') + '.</li>' : '') +
-      '</ul>';
-    if (!zs.length) { h += '<p class="jrs-warn">Falta decir cómo lo cortas.</p>'; }
-    if (!num(m.price)) { h += '<p class="jrs-warn">Falta el precio por kilo.</p>'; }
+    var zs = sizes(m), pr = num(m.price);
+    var h = crumb(m) + q('Así lo verá el cliente', 'Si algo no cuadra, toca <b>Cambiar</b> al lado de lo que quieras arreglar.');
+    if (zs.length) {
+      h += '<div class="jrs-szs">' + zs.map(function (z) {
+        return '<div class="jrs-szc"><b>~' + esc(wt(z.g)) + '</b><span>para ' + esc(personsText(persons(m, z.g))) + '</span><strong>' + (pr ? esc(eur(priceOf(m, z.g))) + ' / ' + esc(piece(m, 1)) : '¿precio?') + '</strong></div>';
+      }).join('') + '</div>';
+      var z = zs[Math.floor((zs.length - 1) / 2)];
+      h += '<div class="jrs-recap">Si pide <b>2 ' + esc(piece(m, 2)) + ' de ~' + esc(wt(z.g)) + '</b> se lleva unos ' + esc(wt(2 * z.g)) + ' en total. Da para ' + esc(personsText(persons(m, 2 * z.g))) + '.' +
+        (pr ? ' Paga <b>' + esc(eur(2 * priceOf(m, z.g))) + '</b>.' : '') + '</div>';
+    }
+    if (!zs.length) { h += '<p class="jrs-warn">Falta decir de qué peso lo cortas.</p>'; }
+    if (!pr) { h += '<p class="jrs-warn">Falta el precio por kilo.</p>'; }
+    var tips = TIPKEYS.filter(function (k) { return String(m.tips[k] || '').trim(); }).length + (m.more || []).filter(function (x) { return String(x.n || '').trim(); }).length;
+    h += '<div class="jrs-lbl">Lo que nos has contado</div><div class="jrs-edits">' +
+      editRow('Carne', esc(m.name || '—'), 'name') +
+      editRow('Cada pieza', 'un' + (m.fem ? 'a ' : ' ') + esc(piece(m, 1)) + ', dos ' + esc(piece(m, 2)), 'piece') +
+      editRow('Pesos', zs.length ? zs.map(function (x) { return '~' + wt(x.g); }).map(esc).join(', ') : '<em>Sin marcar</em>', 'sizes') +
+      editRow('Se te va de más al cortar', esc(wt(+m.margin || 0)), 'margin') +
+      editRow('Hueso', m.bone ? 'Sí, un ' + esc(m.bonePct) + ' %' : 'No', 'bone') +
+      editRow('Por persona', esc(m.gPerson || 250) + ' g', 'person') +
+      editRow('Precio', pr ? esc(eur(pr)) + ' el kilo' : '<em>Falta</em>', 'price') +
+      editRow('Al vacío', m.vac ? 'Sí' : 'No', 'vac') +
+      editRow('Cómo se hace', tips ? tips + (tips === 1 ? ' forma' : ' formas') : '<em>Nada</em>', 'tips') +
+      editRow('Lo que debe saber el cliente', m.info ? esc(String(m.info).slice(0, 60)) + (String(m.info).length > 60 ? '…' : '') : '<em>Nada</em>', 'info') +
+      '</div>';
     return h;
-  }, {});
+  }, {
+    act: function (a, el) {
+      if (a !== 'edit') { return; }
+      var p = parse(D.at);
+      go('m' + p.meat + '-' + el.getAttribute('data-step'));
+      D.ret = 'm' + p.meat + '-summary';
+      render();
+    }
+  });
 
   /* --- Preguntas generales --- */
   var OCC_DEF = [{ name: 'Barbacoa', m: 1.2 }, { name: 'Comida normal', m: 1 }, { name: 'Cena ligera', m: 0.8 }, { name: 'Picoteo con más cosas', m: 0.6 }, { name: 'Sois de buen comer', m: 1.4 }];
@@ -441,8 +489,9 @@
     S('main').innerHTML = screens[p.step](m);
     var prev = prevOf(D.at);
     S('back').style.visibility = prev ? 'visible' : 'hidden';
+    S('back').textContent = D.ret ? '← Volver' : '← Atrás';
     var nx = S('next');
-    nx.textContent = D.at === 'pick' ? 'Ya están todas →' : (p.step === 'summary' ? 'Hecha, siguiente carne →' : (D.at === 'end' ? (D.done ? 'Volver al principio' : 'Repasar') : 'Siguiente →'));
+    nx.textContent = D.ret ? 'Listo, ver cómo queda' : (D.at === 'pick' ? 'Ya están todas →' : (p.step === 'summary' ? 'Bien, elegir otra carne →' : (D.at === 'end' ? (D.done ? 'Volver al principio' : 'Repasar') : 'Siguiente →')));
     nx.style.display = (D.at === 'end' && !D.done) ? 'none' : '';
     progress();
   }
@@ -463,7 +512,7 @@
     var p = current(), m = p.meat != null ? meat(p.meat) : null, h = handlers[p.step] || {};
     if (!h.input) { return; }
     var r = h.input(n, t.value, m);
-    if (n !== 'newmeat' && n !== 'newocc') { touch(); }
+    if (r !== 'none' && n !== 'newmeat' && n !== 'newocc') { touch(); }
     if (r === 'soft') { softPreview(); }
   });
   /** Actualiza la vista previa sin perder lo que se está escribiendo */
@@ -480,13 +529,15 @@
     if (p.step === 'summary') { meat(p.meat).done = true; }
     if (D.at === 'end') { go(D.done ? 'pick' : 'end'); return; }
     if (D.at === 'm' + p.meat + '-name' && !(meat(p.meat).name || '').trim()) { var el = root.querySelector('[data-in="name"]'); if (el) { el.focus(); } return; }
-    go(nextOf(D.at));
+    if (p.step === 'sizes' && !sizes(meat(p.meat)).length) { var w = S('nosize'); if (w) { w.textContent = 'Toca al menos un peso para seguir.'; w.scrollIntoView({ block: 'center' }); } return; }
+    go(D.ret || nextOf(D.at));
   });
-  S('back').addEventListener('click', function () { go(prevOf(D.at)); });
+  S('back').addEventListener('click', function () { go(D.ret || prevOf(D.at)); });
   root.addEventListener('keydown', function (e) {
     if (e.key === 'Enter' && e.target.tagName === 'INPUT') {
       var n = e.target.getAttribute('data-in');
       if (n === 'newmeat') { handlers.pick.act('addmeat'); e.preventDefault(); }
+      else if (n === 'otherg') { if (handlers.sizes.act('addg', null, meat(current().meat))) { touch(); render(); } e.preventDefault(); }
       else if (n === 'newocc') { if (handlers.occ.act('addocc')) { touch(); render(); } e.preventDefault(); }
     }
   });
