@@ -25,7 +25,7 @@ class Josramostrador extends Module
     {
         $this->name = 'josramostrador';
         $this->tab = 'front_office_features';
-        $this->version = '1.2.0';
+        $this->version = '1.2.1';
         $this->author = 'josra';
         $this->need_instance = 0;
         $this->bootstrap = true;
@@ -67,6 +67,9 @@ class Josramostrador extends Module
             'JRM_COUNTER_NAME' => '',
             'JRM_COUNTER_ASK' => '¿Qué te pongo hoy?',
             'JRM_COUNTER_IMG' => '',
+            'JRM_COUNTER_HIDE_FLOATS' => 1,
+            'JRM_COUNTER_WEIGH' => 1.5,
+            'JRM_COUNTER_TICKET' => 2.5,
         ];
     }
 
@@ -1043,6 +1046,11 @@ class Josramostrador extends Module
         $html .= $txt('JRM_COUNTER_SLUG', 'Dirección', 'Lo que va después del dominio. Ej: mostrador', 64);
         $html .= $txt('JRM_COUNTER_TITLE', 'Título de la página', '', 128);
         $html .= $txt('JRM_COUNTER_META', 'Texto para Google', 'La descripción que sale en los buscadores.', 255);
+        $html .= '<div class="form-group"><label class="control-label col-lg-3">Botones flotantes</label><div class="col-lg-7"><label style="font-weight:normal"><input type="checkbox" name="JRM_COUNTER_HIDE_FLOATS" value="1"'
+            . ((int) Configuration::get('JRM_COUNTER_HIDE_FLOATS') ? ' checked' : '') . '> Ocultarlos en esta página</label>'
+            . '<p class="help-block">WhatsApp, chats, "volver arriba" y lo que otros módulos dejan flotando. Solo en el mostrador; la cabecera fija y el botón de las cookies se quedan.</p></div></div>';
+        $html .= $txt('JRM_COUNTER_WEIGH', 'Segundos pesando', 'Lo que tarda la báscula en marcar el peso. Ej: 1,5', 5);
+        $html .= $txt('JRM_COUNTER_TICKET', 'Segundos que se ve la etiqueta', 'Antes de que la pieza caiga en la bolsa. Ej: 2,5', 5);
         $html .= '</div>';
 
         // Carnicero
@@ -1094,6 +1102,11 @@ class Josramostrador extends Module
         Configuration::updateValue('JRM_COUNTER_MODE', in_array($mode, [0, 1, 2], true) ? $mode : 0);
         $slug = Tools::str2url((string) Tools::getValue('JRM_COUNTER_SLUG'));
         Configuration::updateValue('JRM_COUNTER_SLUG', $slug !== '' ? $slug : 'mostrador');
+        Configuration::updateValue('JRM_COUNTER_HIDE_FLOATS', Tools::getValue('JRM_COUNTER_HIDE_FLOATS') ? 1 : 0);
+        foreach (['JRM_COUNTER_WEIGH' => [0.3, 10], 'JRM_COUNTER_TICKET' => [0.5, 15]] as $k => $lim) {
+            $v = (float) str_replace(',', '.', (string) Tools::getValue($k));
+            Configuration::updateValue($k, $v > 0 ? max($lim[0], min($lim[1], $v)) : self::defaults()[$k]);
+        }
         foreach (['JRM_COUNTER_TITLE', 'JRM_COUNTER_META', 'JRM_COUNTER_NAME', 'JRM_COUNTER_ASK'] as $k) {
             Configuration::updateValue($k, trim(strip_tags((string) Tools::getValue($k))));
         }
@@ -1279,6 +1292,11 @@ class Josramostrador extends Module
                 'phones' => (string) Configuration::get('JRM_PHONES'),
             ],
             'cart' => $this->counterCart(),
+            'hideFloats' => (int) Configuration::get('JRM_COUNTER_HIDE_FLOATS'),
+            'timing' => [
+                'weigh' => (int) round(1000 * (float) Configuration::get('JRM_COUNTER_WEIGH')),
+                'ticket' => (int) round(1000 * (float) Configuration::get('JRM_COUNTER_TICKET')),
+            ],
             'currency' => $base ? $base['currency'] : $this->context->currency->iso_code,
             'locale' => $base ? $base['locale'] : 'es-ES',
             'api' => $this->context->link->getModuleLink($this->name, 'api', [], true),

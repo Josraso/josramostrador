@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.1 - 2026-11-29
+
+- Mostrador sin migas de pan y pegado al menú.
+- Se ocultan en esa página los botones flotantes de otros módulos (WhatsApp, chats, volver arriba...). La cabecera fija y el botón de las cookies se quedan. Se puede desactivar.
+- Ya no salta la ventana de "producto añadido" de la plantilla: el carrito de la cabecera se actualiza sin ella.
+- Vitrina alineada: fotos recortadas al mismo tamaño y pizarras iguales aunque el nombre sea largo.
+- Segundos de la báscula y de la etiqueta configurables (por defecto 1,5 y 2,5).
+
 ## 1.2.0 - 2026-11-29
 
 - Página del mostrador (/mostrador): el carnicero saluda y atiende, la vitrina enseña las piezas, la báscula las pesa con su etiqueta y caen en la bolsa, que es el carrito de la tienda.

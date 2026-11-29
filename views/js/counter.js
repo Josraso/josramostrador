@@ -56,6 +56,7 @@
   var packs = D.packs || [];
   var B = D.butcher || {};
   var busy = false;
+  var T = { weigh: Math.max(300, (D.timing && D.timing.weigh) || 1500), ticket: Math.max(500, (D.timing && D.timing.ticket) || 2500) };
   function item(id) { for (var i = 0; i < items.length; i++) { if (items[i].id === id) { return items[i]; } } return null; }
   function pack(id) { for (var i = 0; i < packs.length; i++) { if (packs[i].id === id) { return packs[i]; } } return null; }
   function avail(it) { return it.sizes.filter(function (s) { return s.available; }); }
@@ -177,13 +178,13 @@
       var ok = avail(it).length > 0;
       return '<button type="button" class="jrmc-tray" data-k="p' + it.id + '"' + (ok ? '' : ' disabled') + '>' +
         '<div class="jrmc-plate' + (it.own ? ' is-own' : '') + '">' + artOf(it) + '</div>' +
-        '<div class="jrmc-tag"><div class="jrmc-tag__n">' + esc(it.name) + '</div><div class="jrmc-tag__p">' + esc(eur(it.priceKg)) + '/kg</div>' +
+        '<div class="jrmc-tag"><div class="jrmc-tag__n" title="' + esc(it.name) + '">' + esc(it.name) + '</div><div class="jrmc-tag__p">' + esc(eur(it.priceKg)) + '/kg</div>' +
         '<div class="jrmc-tag__s">' + (ok ? esc(it.sizes.map(function (s) { return wt(s.g); }).join(' · ')) : 'Agotado ahora mismo') + '</div></div></button>';
     }).join('');
     html += packs.map(function (pk) {
       return '<button type="button" class="jrmc-tray is-pack" data-k="k' + pk.id + '">' +
         '<div class="jrmc-plate">' + (pk.img ? '<img src="' + esc(pk.img) + '" alt="" loading="lazy">' : ART.steak) + '<span class="jrmc-ribbon">Pack</span></div>' +
-        '<div class="jrmc-tag"><div class="jrmc-tag__n">' + esc(pk.name) + '</div><div class="jrmc-tag__p">' + esc(eur(pk.price)) + '</div>' +
+        '<div class="jrmc-tag"><div class="jrmc-tag__n" title="' + esc(pk.name) + '">' + esc(pk.name) + '</div><div class="jrmc-tag__p">' + esc(eur(pk.price)) + '</div>' +
         '<div class="jrmc-tag__s">' + (pk.regular > pk.price ? 'Sueltos ' + esc(eur(pk.regular)) : pk.pieces + ' piezas') + '</div></div></button>';
     }).join('');
     R('trays').innerHTML = html;
@@ -263,9 +264,6 @@
       headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', Accept: 'application/json, text/javascript, */*; q=0.01', 'X-Requested-With': 'XMLHttpRequest' }
     }).then(function (r) { return r.json(); }).then(function (resp) {
       if (resp && resp.hasError) { throw new Error((resp.errors && resp.errors.join ? resp.errors.join(' ') : '') || 'No se ha podido añadir a la bolsa.'); }
-      if (window.prestashop && typeof window.prestashop.emit === 'function') {
-        window.prestashop.emit('updateCart', { reason: { idProduct: idProduct, idProductAttribute: ipa, idCustomization: 0, linkAction: 'add-to-cart', cart: resp && resp.cart }, resp: resp });
-      }
       return resp;
     });
   }
@@ -329,7 +327,7 @@
     fly(o.art, from, rect(pan), Math.max(60, from.width * 0.8), small() ? 0.4 : 0.9, 650).then(function () {
       pan.innerHTML = o.art + (o.q > 1 ? '<span class="jrmc-x">×' + o.q + '</span>' : '');
       pan.classList.add('is-bump'); setTimeout(function () { pan.classList.remove('is-bump'); }, 200);
-      return countUp(o.g, o.money, o.perKg, 800);
+      return countUp(o.g, o.money, o.perKg, T.weigh);
     }).then(function () {
       return req;
     }).then(function (res) {
@@ -342,7 +340,7 @@
       say(o.line, []);
       R('ticket').innerHTML = o.ticket + '<i></i>';
       R('ticket').classList.add('is-on');
-      return wait(1300).then(function () {
+      return wait(T.ticket).then(function () {
         var pr = rect(pan);
         pan.innerHTML = ''; R('ticket').classList.remove('is-on');
         return fly(o.art, pr, rect(R('bagbtn')), small() ? 56 : 100, 0.3, 600);
@@ -352,6 +350,7 @@
         resetScale();
         if (res.r && res.r.cart) { cart = res.r.cart; }
         refresh();
+        quietCartRefresh();
         busy = false;
         var left = cart.freeLeft;
         say((res.r && res.r.warn ? esc(res.r.warn) + ' ' : '') + 'Ya está en la bolsa. Llevas <b>' + esc(eur(cart.total)) + '</b>' +
@@ -382,6 +381,22 @@
       ticket: '<b>' + esc(pk.name) + '</b>' + q + ' × pack<br>Importe: ' + esc(eur(pk.price * q))
     });
     stat('counter_add', pk.of, 'pack: ' + pk.name);
+  }
+
+  /**
+   * Actualiza el carrito de la cabecera sin que la plantilla abra su ventana de "producto añadido":
+   * esa ventana solo sale con linkAction 'add-to-cart'.
+   */
+  function quietCartRefresh() {
+    if (window.prestashop && typeof window.prestashop.emit === 'function') {
+      try { window.prestashop.emit('updateCart', { reason: { linkAction: 'refresh' }, resp: {} }); } catch (e) { /* nada */ }
+    }
+    setTimeout(closeCartModal, 400);
+    setTimeout(closeCartModal, 1200);
+  }
+  function closeCartModal() {
+    var m = document.getElementById('blockcart-modal');
+    if (m && window.jQuery && window.jQuery.fn && window.jQuery.fn.modal) { try { window.jQuery(m).modal('hide'); } catch (e) { /* nada */ } }
   }
 
   var cart = D.cart || { lines: [], total: 0, count: 0, free: 0, freeLeft: 0 };
@@ -417,13 +432,53 @@
         api('remove', { id_product: l.id, ipa: l.ipa }).then(function (r) {
           if (r && r.ok && r.cart) { cart = r.cart; }
           refresh(); openBag();
-          if (window.prestashop && typeof window.prestashop.emit === 'function') { window.prestashop.emit('updateCart', { reason: { linkAction: 'refresh' }, resp: {} }); }
+          quietCartRefresh();
         }).catch(function () { b.disabled = false; b.textContent = 'Quitar'; });
       });
     });
   }
   R('bagbtn').addEventListener('click', openBag);
   R('checkout').addEventListener('click', openBag);
+
+  /* ---------------- Botones flotantes de otros módulos (WhatsApp, chats...) ---------------- */
+  // En el mostrador estorban a la báscula y a la bolsa. Se respetan la cabecera fija, las ventanas
+  // abiertas y el botón de las cookies, que tiene que seguir a mano.
+  var KEEP = /cookie|consent|gdpr|rgpd|cmp|didomi|onetrust|iubenda|tarteaucitron|cookiebot|lgcookies|modal|backdrop/i;
+  function keep(el) {
+    for (var n = el; n && n !== document.body; n = n.parentElement) {
+      var id = (n.id || '') + ' ' + (typeof n.className === 'string' ? n.className : '');
+      if (KEEP.test(id) || n.tagName === 'HEADER' || /(^|\s|-)header/i.test(id)) { return true; }
+    }
+    return false;
+  }
+  var scans = 0, scanTimer = null;
+  function hideFloats() {
+    scanTimer = null;
+    if (++scans > 40) { return; }
+    var vw = window.innerWidth || document.documentElement.clientWidth;
+    Array.prototype.forEach.call(document.body.getElementsByTagName('*'), function (el) {
+      if (el.hasAttribute('data-jrmc-hidden') || root.contains(el) || el.contains(root) || /jrmc-/.test(typeof el.className === 'string' ? el.className : '')) { return; }
+      var cs = window.getComputedStyle(el);
+      if (cs.position !== 'fixed' || cs.display === 'none') { return; }
+      var r = el.getBoundingClientRect();
+      if (r.top <= 2 && r.width >= vw * 0.9) { return; } // cabecera o barra fija de arriba
+      if (keep(el)) { return; }
+      el.setAttribute('data-jrmc-hidden', '1');
+      el.style.setProperty('display', 'none', 'important');
+    });
+  }
+  function scheduleHide() { if (!scanTimer) { scanTimer = setTimeout(hideFloats, 400); } }
+  if (D.hideFloats) {
+    hideFloats();
+    [1000, 3000, 6000].forEach(function (ms) { setTimeout(hideFloats, ms); });
+    if (window.MutationObserver) {
+      var mo = new MutationObserver(function (list) {
+        for (var i = 0; i < list.length; i++) { if (list[i].addedNodes.length) { scheduleHide(); return; } }
+      });
+      mo.observe(document.body, { childList: true, subtree: true });
+      setTimeout(function () { mo.disconnect(); }, 30000);
+    }
+  }
 
   renderTrays();
   refresh();
