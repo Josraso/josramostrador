@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.2 - 2026-11-29
+
+- Ficha: el selector por piezas se coloca debajo del precio, en el sitio de las variantes (revisado con la plantilla de warehousechild y las tarjetas de josrafichaproducto).
+- Si el bloque de variantes solo tenía el tamaño de pieza, se oculta entero para que no quede un hueco.
+
 ## 1.0.1 - 2026-11-28
 
 - Portes en la ficha: el cálculo ya no crea una dirección temporal, que fallaba en países que piden DNI ("La propiedad Address->dni está vacía"). Usa directamente la zona de la provincia elegida con los productos de la ficha y del carrito.

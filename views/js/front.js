@@ -114,7 +114,9 @@
     var custom = $('[data-jrm-mount="custom"]');
     var formEl = $('#add-to-cart-or-refresh');
     var mount = $('[data-jrm-mount]');
-    if (custom) { custom.appendChild(root); } else if (formEl && formEl.parentNode) { formEl.parentNode.insertBefore(root, formEl); } else if (mount) { mount.appendChild(root); } else { return; }
+    // Debajo del precio, en el sitio de las variantes (dentro del formulario, pero sin campos con nombre)
+    var variants = formEl ? formEl.querySelector('.product-variants') : null;
+    if (custom) { custom.appendChild(root); } else if (variants && variants.parentNode) { variants.parentNode.insertBefore(root, variants); } else if (formEl && formEl.parentNode) { formEl.parentNode.insertBefore(root, formEl); } else if (mount) { mount.appendChild(root); } else { return; }
     document.documentElement.classList.add('jrm-on');
     if (D.hideNative) { document.documentElement.classList.add('jrm-hide-native'); }
   }
@@ -127,6 +129,11 @@
     nativeInputs().forEach(function (i) {
       var box = i.closest('.product-variants-item') || i.closest('.jf-variant') || i.closest('.form-group');
       if (box) { box.classList.add('jrm-hidden'); }
+    });
+    // Si en el bloque de variantes solo estaba el tamaño, se oculta el bloque entero
+    $$('.product-variants').forEach(function (v) {
+      var visible = Array.prototype.some.call(v.children, function (c) { return !c.classList.contains('jrm-hidden') && c.offsetParent !== null; });
+      v.classList.toggle('jrm-hidden', !visible && !!v.querySelector('.jrm-hidden'));
     });
   }
 
