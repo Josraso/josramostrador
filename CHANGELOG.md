@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.3 - 2026-11-30
+
+- Ficha y mostrador avisan de que el transporte va aparte: "Más el transporte, gratis desde X €", con el aviso de portes debajo (por ejemplo, Baleares y sábados).
+- Ajustes > Portes: importe de portes gratis propio (vacío = el de la tienda; 0 = no decir nada de portes gratis) y la barra de "te faltan X € para los portes gratis" del mostrador se puede quitar.
+
 ## 1.3.2 - 2026-11-29
 
 - Cuestionario, tamaños: ya no decimos nosotros cuántas piezas salen. El carnicero toca un peso que conoce y debajo pone cuántas piezas saca de él, con + y − o escribiéndolo (de 1 kg saco 3 → cada pieza ~335 g). Si sale una sola, deja el 1. Puede tocar varios pesos si corta de varios tamaños.

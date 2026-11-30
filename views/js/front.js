@@ -45,6 +45,10 @@
 
   var fmt;
   try { fmt = new Intl.NumberFormat(D.locale || 'es-ES', { style: 'currency', currency: D.currency || 'EUR' }); } catch (e) { fmt = null; }
+  function shipNote() {
+    var S = D.ship || {};
+    return 'Más el transporte' + (S.free > 0 ? ', gratis desde ' + eur(S.free) : '') + '.' + (S.notice ? ' ' + S.notice : '');
+  }
   function eur(n) { return fmt ? fmt.format(n) : (Math.round(n * 100) / 100).toFixed(2).replace('.', ',') + ' €'; }
   function kg(g) {
     g = Math.round(g);
@@ -96,7 +100,7 @@
       '<div class="jrm-calc__occ"><span>¿Qué plan tenéis?</span><div class="jrm-chips" data-r="occ"></div></div>' +
       '<div class="jrm-recs" data-r="recs"></div><p class="jrm-note" data-r="calc-note"></p></div>' : '') +
     '<div class="jrm-step"><div class="jrm-label"><b>1. Elige el tamaño</b><span class="jrm-hint">' + esc(eur(D.priceKg)) + '/kg</span></div><div class="jrm-grid" data-r="sizes"></div>' +
-      '<p class="jrm-approx"><b>~</b> peso aproximado: se corta a mano' + (tol ? ' (±' + tol + ' %)' : '') + '. Pagas el precio de la tarjeta, ni más ni menos.</p></div>' +
+      '<p class="jrm-approx"><b>~</b> peso aproximado: se corta a mano' + (tol ? ' (±' + tol + ' %)' : '') + '. Pagas el precio de la tarjeta, ni más ni menos; el transporte va aparte.</p></div>' +
     '<div class="jrm-step"><div class="jrm-label"><b>2. ¿' + (fem ? 'Cuántas' : 'Cuántos') + ' ' + esc(P.plural) + '?</b></div>' +
       '<div class="jrm-qty"><div class="jrm-stepper"><button type="button" data-r="minus" aria-label="Una menos">−</button><output data-r="qty" aria-live="polite"></output><button type="button" data-r="plus" aria-label="Una más">+</button></div>' +
       '<div class="jrm-quick" data-r="quick"></div></div></div>' +
@@ -209,7 +213,7 @@
       '<div class="jrm-row"><span>' + q + ' × ' + esc(eur(s.price)) + '</span><span>a ' + esc(eur(D.priceKg)) + '/kg</span></div>' +
       (vac ? '<div class="jrm-row"><span>Envasado al vacío, ' + q + ' × ' + esc(eur(D.vacuum.price)) + '</span><span>' + esc(eur(vac)) + '</span></div>' : '') +
       '<div class="jrm-total">' + esc(eur(total)) + '</div>' +
-      '<p class="jrm-note">' + esc(weightTxt) + 'Precio cerrado: pagas esto y listo.</p>';
+      '<p class="jrm-note">' + esc(weightTxt) + 'Precio cerrado de la carne. ' + esc(shipNote()) + '</p>';
     var add = R('add');
     add.disabled = !s.available || state.adding;
   }

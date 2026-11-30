@@ -25,7 +25,7 @@ class Josramostrador extends Module
     {
         $this->name = 'josramostrador';
         $this->tab = 'front_office_features';
-        $this->version = '1.3.2';
+        $this->version = '1.3.3';
         $this->author = 'josra';
         $this->need_instance = 0;
         $this->bootstrap = true;
@@ -49,6 +49,8 @@ class Josramostrador extends Module
             'JRM_CHILD_FACTOR' => 0.6,
             'JRM_TOLERANCE' => 10,
             'JRM_SHIP_NOTICE' => '',
+            'JRM_FREE_FROM' => '',
+            'JRM_FREE_BAR' => 1,
             'JRM_PHONES' => '',
             'JRM_SHOW_SHIPPING' => 1,
             'JRM_SHOW_CALC' => 1,
@@ -384,10 +386,12 @@ class Josramostrador extends Module
                 ['type' => 'text', 'name' => 'JRM_INITIAL_STOCK', 'label' => 'Stock inicial de cada tamaño nuevo', 'class' => 'fixed-width-sm', 'desc' => 'Solo al crear una combinación. 0 = no se toca.'],
                 $switch('JRM_HIDE_NATIVE', 'Ocultar la cantidad y el botón de compra de la plantilla', 'El selector del módulo lleva su propio botón. Desactívalo si tu plantilla necesita el suyo.'),
             ]],
-            ['legend' => 'Portes en la ficha', 'fields' => [
+            ['legend' => 'Portes', 'fields' => [
+                ['type' => 'text', 'name' => 'JRM_FREE_FROM', 'label' => 'Portes gratis desde (€)', 'class' => 'fixed-width-sm', 'desc' => 'Sale en la ficha y en el mostrador: "Más el transporte, gratis desde X €". Vacío = lo que tenga la tienda en Transporte > Preferencias. 0 = no decir nada de portes gratis.'],
+                $switch('JRM_FREE_BAR', 'Barra de "te faltan X € para los portes gratis" en el mostrador', 'En la bolsa y en la barra de la báscula.'),
                 $switch('JRM_SHOW_SHIPPING', 'Calcular los portes en la ficha', 'Con los transportistas, zonas y módulos de portes de la tienda.'),
                 ['type' => 'select', 'name' => 'JRM_ID_COUNTRY', 'label' => 'País de las provincias', 'options' => ['query' => $countries, 'id' => 'id', 'name' => 'name']],
-                ['type' => 'text', 'name' => 'JRM_SHIP_NOTICE', 'label' => 'Aviso junto a los portes', 'desc' => 'Ej: La carne a Baleares solo sale entre semana.'],
+                ['type' => 'text', 'name' => 'JRM_SHIP_NOTICE', 'label' => 'Aviso junto a los portes', 'desc' => 'Sale en la ficha y en el mostrador debajo del transporte. Ej: A Baleares y las entregas en sábado siempre pagan portes.'],
             ]],
         ];
     }
@@ -427,7 +431,7 @@ class Josramostrador extends Module
     {
         $errors = [];
         $floats = ['JRM_VACUUM_PRICE', 'JRM_CHILD_FACTOR'];
-        $ints = ['JRM_TOLERANCE', 'JRM_INITIAL_STOCK', 'JRM_ID_COUNTRY', 'JRM_DEFAULT_TAX', 'JRM_SHOW_SHIPPING', 'JRM_SHOW_CALC', 'JRM_SHOW_ASSISTANT', 'JRM_HIDE_NATIVE'];
+        $ints = ['JRM_TOLERANCE', 'JRM_INITIAL_STOCK', 'JRM_ID_COUNTRY', 'JRM_DEFAULT_TAX', 'JRM_SHOW_SHIPPING', 'JRM_SHOW_CALC', 'JRM_SHOW_ASSISTANT', 'JRM_HIDE_NATIVE', 'JRM_FREE_BAR'];
         $oldVac = (float) Configuration::get('JRM_VACUUM_PRICE');
         $oldTax = (int) Configuration::get('JRM_DEFAULT_TAX');
         foreach ($this->settingsFields() as $block) {
@@ -442,6 +446,8 @@ class Josramostrador extends Module
                     }
                 } elseif (in_array($k, $ints, true)) {
                     $v = max(0, (int) $v);
+                } elseif ($k === 'JRM_FREE_FROM') {
+                    $v = trim((string) $v) === '' ? '' : (string) max(0, (float) str_replace(',', '.', (string) $v));
                 } elseif ($k === 'JRM_FAB') {
                     $v = in_array($v, ['right', 'left'], true) ? $v : '';
                 } else {
@@ -1367,16 +1373,34 @@ class Josramostrador extends Module
         return $this->context->link->getImageLink($rewrite ?: 'producto', (int) $cover['id_image'], $type);
     }
 
+    /** Importe desde el que los portes son gratis (0 = no se dice nada) */
+    public function freeFrom()
+    {
+        $own = (string) Configuration::get('JRM_FREE_FROM');
+        $free = $own !== '' ? (float) $own : (float) Configuration::get('PS_SHIPPING_FREE_PRICE');
+        if ($free > 0 && isset($this->context->currency->id)) {
+            $free = (float) Tools::convertPrice($free, $this->context->currency);
+        }
+
+        return round(max(0, $free), 2);
+    }
+
+    /** Lo que se dice del transporte en la ficha y en el mostrador */
+    public function shipInfo()
+    {
+        return [
+            'free' => $this->freeFrom(),
+            'bar' => (int) Configuration::get('JRM_FREE_BAR'),
+            'notice' => (string) Configuration::get('JRM_SHIP_NOTICE'),
+        ];
+    }
+
     /** La bolsa del mostrador: el carrito de la tienda en líneas sencillas */
     public function counterCart()
     {
         $cart = $this->context->cart;
         $out = ['lines' => [], 'total' => 0, 'count' => 0, 'free' => 0, 'freeLeft' => 0];
-        $free = (float) Configuration::get('PS_SHIPPING_FREE_PRICE');
-        if ($free > 0 && isset($this->context->currency->id)) {
-            $free = (float) Tools::convertPrice($free, $this->context->currency);
-        }
-        $out['free'] = round($free, 2);
+        $out['free'] = $this->freeFrom();
         if (!$cart || !Validate::isLoadedObject($cart)) {
             $out['freeLeft'] = $out['free'];
 
@@ -1488,6 +1512,7 @@ class Josramostrador extends Module
                 'phones' => (string) Configuration::get('JRM_PHONES'),
             ],
             'cart' => $this->counterCart(),
+            'ship' => $this->shipInfo(),
             'hideFloats' => (int) Configuration::get('JRM_COUNTER_HIDE_FLOATS'),
             'timing' => [
                 'weigh' => (int) round(1000 * (float) Configuration::get('JRM_COUNTER_WEIGH')),
@@ -1789,6 +1814,7 @@ class Josramostrador extends Module
                 'phones' => (string) Configuration::get('JRM_PHONES'),
             ],
             'shipping' => $shipping,
+            'ship' => $this->shipInfo(),
             'currency' => $this->context->currency->iso_code,
             'locale' => str_replace('_', '-', $locale),
             'api' => $this->context->link->getModuleLink($this->name, 'api', [], true),

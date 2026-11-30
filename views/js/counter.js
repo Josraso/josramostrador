@@ -257,7 +257,7 @@
       '<div class="jrmc-recap__row"><span>' + q + ' × ' + esc(eur(s.price)) + '</span><span>' + esc(eur(meat)) + '</span></div>' +
       (sel.v ? '<div class="jrmc-recap__row"><span>Al vacío, ' + q + ' × ' + esc(eur(it.vacuum)) + '</span><span>' + esc(eur(vac)) + '</span></div>' : '') +
       '<div class="jrmc-recap__tot"><span>Total</span><b>' + esc(eur(meat + vac)) + '</b></div>' +
-      '<p class="jrmc-recap__n">Cada pieza pesa entre ' + esc(wt(lo)) + ' y ' + esc(wt(hi)) + ', porque se corta a mano. El precio es cerrado: pagas esto y listo, aunque la pieza pese un poco más.</p>' +
+      '<p class="jrmc-recap__n">Cada pieza pesa entre ' + esc(wt(lo)) + ' y ' + esc(wt(hi)) + ', porque se corta a mano. El precio de la carne es cerrado, aunque la pieza pese un poco más. ' + esc(shipNote()) + '</p>' +
       '</div>';
     h += '<button type="button" class="jrmc-btn jrmc-go--side" data-go>Pónmelo en la báscula · ' + esc(eur(meat + vac)) + '</button></div></div>';
     h += '<div class="jrmc-sfoot"><button type="button" class="jrmc-btn" data-go>Pónmelo en la báscula · ' + esc(eur(meat + vac)) + '</button></div>';
@@ -396,7 +396,7 @@
         busy = false;
         var left = cart.freeLeft;
         say((res.r && res.r.warn ? esc(res.r.warn) + ' ' : '') + 'Ya está en la bolsa. Llevas <b>' + esc(eur(cart.total)) + '</b>' +
-          (cart.free > 0 ? (left > 0 ? '. Te faltan ' + esc(eur(left)) + ' para los portes gratis.' : ' y los portes te salen gratis.') : '.') + ' ¿Algo más?', [
+          (SHIP.bar && cart.free > 0 ? (left > 0 ? '. Te faltan ' + esc(eur(left)) + ' para los portes gratis.' : ' y los portes te salen gratis.') : '.') + ' ¿Algo más?', [
           { l: 'Nada más, a pagar', main: 1, f: openBag },
           { l: 'Somos varios, ¿cuánto me llevo?', f: askPeople },
           { l: 'Sigo mirando', ghost: 1, f: function () { say('Tú tranquilo, toca lo que te guste.', []); } }
@@ -442,10 +442,12 @@
   }
 
   var cart = D.cart || { lines: [], total: 0, count: 0, free: 0, freeLeft: 0 };
+  var SHIP = D.ship || { free: cart.free, bar: 1, notice: '' };
+  function shipNote() { return 'Más el transporte' + (SHIP.free > 0 ? ', gratis desde ' + eur(SHIP.free) : '') + '.' + (SHIP.notice ? ' ' + SHIP.notice : ''); }
   function refresh() {
     R('tot').textContent = eur(cart.total || 0);
     R('badge').textContent = cart.count || 0;
-    R('free').textContent = cart.free > 0 ? (cart.freeLeft > 0 ? 'Portes gratis desde ' + eur(cart.free) + ' · te faltan ' + eur(cart.freeLeft) : 'Portes gratis') : '';
+    R('free').textContent = !SHIP.bar ? '' : cart.free > 0 ? (cart.freeLeft > 0 ? 'Portes gratis desde ' + eur(cart.free) + ' · te faltan ' + eur(cart.freeLeft) : 'Portes gratis') : '';
   }
   function openBag() {
     var h = '<h3>Tu bolsa</h3>';
@@ -458,11 +460,11 @@
       return '<li><div><div class="jrmc-nm">' + esc(l.name) + '</div><div class="jrmc-dt">' + l.qty + ' ×' + (l.attr ? ' ' + esc(l.attr) : '') + '</div></div>' +
         '<div class="jrmc-pr">' + esc(eur(l.total)) + (l.vac ? '' : '<button type="button" class="jrmc-rm" data-i="' + i + '">Quitar</button>') + '</div></li>';
     }).join('') + '</ul>';
-    if (cart.free > 0) {
+    if (SHIP.bar && cart.free > 0) {
       var pct = Math.min(100, cart.total / cart.free * 100);
       h += '<div class="jrmc-freebar">' + (cart.freeLeft > 0 ? 'Te faltan ' + esc(eur(cart.freeLeft)) + ' para los portes gratis.' : 'Los portes te salen gratis.') + '<span><i style="width:' + pct.toFixed(0) + '%"></i></span></div>';
     }
-    h += '<div class="jrmc-sum"><div class="jrmc-sum__d">Total de los productos, IVA incluido. Los portes se ven al pagar.</div><div class="jrmc-sum__t">' + esc(eur(cart.total)) + '</div></div>';
+    h += '<div class="jrmc-sum"><div class="jrmc-sum__d">Total de los productos, IVA incluido. ' + esc(shipNote()) + ' Los portes exactos se ven al pagar.</div><div class="jrmc-sum__t">' + esc(eur(cart.total)) + '</div></div>';
     h += '<a class="jrmc-btn" href="' + esc(D.orderUrl) + '">Pasar por caja</a><div class="jrmc-gap"></div><a class="jrmc-btn is-ghost" href="' + esc(D.cartPage) + '">Ver el carrito</a><div class="jrmc-gap"></div><button type="button" class="jrmc-btn is-ghost" data-close>Seguir comprando</button>';
     openSheet(h);
     var sh = R('sheet');
