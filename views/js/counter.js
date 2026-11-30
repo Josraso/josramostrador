@@ -220,7 +220,8 @@
     drawPiece();
   }
   /** Para cuántas personas da una cantidad de carne, contando el hueso */
-  function persons(it, g) { return g * (Math.max(1, it.profile.yield) / 100) / Math.max(1, it.profile.gPerson); }
+  /** Para cuántos da una pieza: lo que dijo el carnicero, o por los gramos por adulto */
+  function persons(it, g) { var P = it.profile; return (P.persons && P.persons[g]) ? +P.persons[g] : g * (Math.max(1, P.yield) / 100) / Math.max(1, P.gPerson); }
   function personsText(x) {
     if (x < 0.75) { return 'medio plato'; }
     var r = Math.round(x);
@@ -253,7 +254,7 @@
     h += '</div><div class="jrmc-sside">';
     var meat = s.price * q, vac = sel.v ? it.vacuum * q : 0, lo = Math.round(s.g * (1 - tol / 100)), hi = Math.round(s.g * (1 + tol / 100));
     h += '<div class="jrmc-recap">' +
-      '<p class="jrmc-recap__t">Te llevas <b>' + q + ' ' + esc(pieceName(it, q)) + ' de ~' + esc(wt(s.g)) + '</b>' + (q > 1 ? ' ' + (fem ? 'cada una' : 'cada uno') : '') + ' (~' + esc(wt(q * s.g)) + ' en total). Da para unas ' + esc(personsText(persons(it, q * s.g))) + '.</p>' +
+      '<p class="jrmc-recap__t">Te llevas <b>' + q + ' ' + esc(pieceName(it, q)) + ' de ~' + esc(wt(s.g)) + '</b>' + (q > 1 ? ' ' + (fem ? 'cada una' : 'cada uno') : '') + ' (~' + esc(wt(q * s.g)) + ' en total). Da para unas ' + esc(personsText(q * persons(it, s.g))) + '.</p>' +
       '<div class="jrmc-recap__row"><span>' + q + ' × ' + esc(eur(s.price)) + '</span><span>' + esc(eur(meat)) + '</span></div>' +
       (sel.v ? '<div class="jrmc-recap__row"><span>Al vacío, ' + q + ' × ' + esc(eur(it.vacuum)) + '</span><span>' + esc(eur(vac)) + '</span></div>' : '') +
       '<div class="jrmc-recap__tot"><span>Total</span><b>' + esc(eur(meat + vac)) + '</b></div>' +
@@ -281,7 +282,7 @@
         '<div class="jrmc-qtxt">Cada pack lleva ' + pk.pieces + ' ' + esc(it ? pieceName(it, pk.pieces) : 'piezas') + ' de ~' + esc(wt(pk.g)) + '</div></div>';
       h += '</div><div class="jrmc-sside">';
       h += '<div class="jrmc-recap"><p class="jrmc-recap__t">Te llevas <b>' + (pk.pieces * q) + ' ' + esc(name) + ' de ~' + esc(wt(pk.g)) + '</b> (~' + esc(wt(pk.pieces * q * pk.g)) + ' en total)' +
-        (it ? '. Da para unas ' + esc(personsText(persons(it, pk.pieces * q * pk.g))) : '') + '.</p>' +
+        (it ? '. Da para unas ' + esc(personsText(pk.pieces * q * persons(it, pk.g))) : '') + '.</p>' +
         '<div class="jrmc-recap__row"><span>' + q + ' × ' + esc(eur(pk.price)) + '</span><span>' + esc(eur(pk.price * q)) + '</span></div>' +
         (pk.regular > pk.price ? '<div class="jrmc-recap__row jrmc-recap__save"><span>' + (fem ? 'Sueltas' : 'Sueltos') + ' te costarían</span><span>' + esc(eur(pk.regular * q)) + '</span></div>' : '') +
         '<div class="jrmc-recap__tot"><span>Total</span><b>' + esc(eur(pk.price * q)) + '</b></div>' +

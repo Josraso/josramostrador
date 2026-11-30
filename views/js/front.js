@@ -71,7 +71,8 @@
   };
 
   function sizeBy(g) { for (var i = 0; i < sizes.length; i++) { if (sizes[i].g === g) { return sizes[i]; } } return sizes[0]; }
-  function persons(g) { return g * (P.yield / 100) / Math.max(1, P.gPerson); }
+  /** Para cuántos da una pieza: lo que dijo el carnicero, o por los gramos por adulto */
+  function persons(g) { return (P.persons && P.persons[g]) ? +P.persons[g] : g * (P.yield / 100) / Math.max(1, P.gPerson); }
   function personsText(x) {
     if (x < 0.75) { return 'medio plato'; }
     var r = Math.round(x);

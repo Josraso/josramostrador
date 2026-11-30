@@ -74,7 +74,9 @@
     if (Math.abs(x - r) < 0.25) { return r === 1 ? '1 persona' : r + ' personas'; }
     return Math.floor(x) + '-' + Math.ceil(x) + ' personas';
   }
-  function persons(m, g) { return g * (yieldOf(m) / 100) / Math.max(1, num(m.gPerson) || 250); }
+  /** Para cuántos da una pieza: lo que dice el carnicero tamaño a tamaño */
+  function persons(m, g) { var p = m.persons && num(m.persons[g]); return p > 0 ? p : g * (yieldOf(m) / 100) / Math.max(1, num(m.gPerson) || 250); }
+  function halves(x) { x = Math.round(x * 2) / 2; return String(x).replace('.', ','); }
 
   /* ---------------- Guardado en la tienda ---------------- */
   var saveTimer = null, saving = false, again = false;
@@ -309,15 +311,26 @@
   }, { chip: function (n, v, m) { if (n === 'bone') { m.bone = v === '1'; } else { m.bonePct = +v; } return true; } });
 
   meatScreen('person', function (m) {
-    if (!m.gPerson) { m.gPerson = 250; }
-    var four = 4 * m.gPerson / (yieldOf(m) / 100);
-    return crumb(m) + q('En una comida normal, ¿cuánta carne pones por persona?', 'Carne para comer, sin contar el hueso. Para una barbacoa o una cena ya ajustamos luego.') +
-      chips('gp', [150, 200, 250, 300, 350, 400, 450].map(function (g) { return { v: g, l: g + ' g' }; }), m.gPerson) +
-      '<div class="jrs-lbl">O ajústalo</div>' + stepper('gp', m.gPerson + ' g') +
-      preview('<div class="jrs-card">Para 4 personas la calculadora recomendará unos <b>' + esc(wt(Math.round(four / 50) * 50)) + '</b> de ' + esc(lower(m.name)) + (m.bone ? ' (con el hueso)' : '') + '.</div>');
+    var zs = sizes(m);
+    m.persons = m.persons || {};
+    zs.forEach(function (z) { if (!num(m.persons[z.g])) { m.persons[z.g] = Math.max(0.5, Math.round(z.g * (yieldOf(m) / 100) / 250 * 2) / 2); } });
+    return crumb(m) + q('¿Para cuántas personas da cada ' + esc(piece(m, 1)) + '?', 'En una comida normal. Lo que le dirías a un cliente en el mostrador. Si da para medio, pon 0,5.') +
+      zs.map(function (z) {
+        var n = num(m.persons[z.g]);
+        return '<div class="jrs-size"><div class="jrs-size__h">1 ' + esc(piece(m, 1)) + ' de ~' + esc(wt(z.g)) + '</div><div class="jrs-lbl">da para</div>' +
+          stepper('pp' + z.g, halves(n), n === 1 ? 'persona' : 'personas') + '</div>';
+      }).join('') +
+      (zs.length ? '' : '<p class="jrs-warn">Primero di de qué peso lo cortas.</p>');
   }, {
-    chip: function (n, v, m) { m.gPerson = +v; return true; },
-    step: function (n, d, m) { m.gPerson = Math.max(50, Math.min(1000, (m.gPerson || 250) + d * 25)); return true; }
+    step: function (n, d, m) {
+      var g = +n.slice(2);
+      m.persons[g] = Math.max(0.5, Math.min(30, (num(m.persons[g]) || 1) + d * 0.5));
+      // Gramos de carne por adulto que salen de lo que ha dicho (para la calculadora)
+      var zs = sizes(m), sum = 0;
+      zs.forEach(function (z) { sum += z.g * (yieldOf(m) / 100) / persons(m, z.g); });
+      if (zs.length) { m.gPerson = Math.round(sum / zs.length); }
+      return true;
+    }
   });
 
   meatScreen('price', function (m) {
@@ -402,7 +415,7 @@
         return '<div class="jrs-szc"><b>~' + esc(wt(z.g)) + '</b><span>para ' + esc(personsText(persons(m, z.g))) + '</span><strong>' + (pr ? esc(eur(priceOf(m, z.g))) + ' / ' + esc(piece(m, 1)) : '¿precio?') + '</strong></div>';
       }).join('') + '</div>';
       var z = zs[Math.floor((zs.length - 1) / 2)];
-      h += '<div class="jrs-recap">Si pide <b>2 ' + esc(piece(m, 2)) + ' de ~' + esc(wt(z.g)) + '</b> se lleva unos ' + esc(wt(2 * z.g)) + ' en total. Da para ' + esc(personsText(persons(m, 2 * z.g))) + '.' +
+      h += '<div class="jrs-recap">Si pide <b>2 ' + esc(piece(m, 2)) + ' de ~' + esc(wt(z.g)) + '</b> se lleva unos ' + esc(wt(2 * z.g)) + ' en total. Da para ' + esc(personsText(2 * persons(m, z.g))) + '.' +
         (pr ? ' Paga <b>' + esc(eur(2 * priceOf(m, z.g))) + '</b>.' : '') + '</div>';
     }
     if (!zs.length) { h += '<p class="jrs-warn">Falta decir de qué peso lo cortas.</p>'; }
@@ -414,7 +427,7 @@
       editRow('Pesos', zs.length ? zs.map(function (x) { return '~' + wt(x.g); }).map(esc).join(', ') : '<em>Sin marcar</em>', 'sizes') +
       editRow('Se te va de más al cortar', esc(wt(+m.margin || 0)), 'margin') +
       editRow('Hueso', m.bone ? 'Sí, un ' + esc(m.bonePct) + ' %' : 'No', 'bone') +
-      editRow('Por persona', esc(m.gPerson || 250) + ' g', 'person') +
+      editRow('Para cuántos da', zs.length ? zs.map(function (x) { return '~' + wt(x.g) + ': ' + halves(persons(m, x.g)); }).map(esc).join(' · ') : '<em>Sin pesos</em>', 'person') +
       editRow('Precio', pr ? esc(eur(pr)) + ' el kilo' : '<em>Falta</em>', 'price') +
       editRow('Al vacío', m.vac ? 'Sí' : 'No', 'vac') +
       editRow('Cómo se hace', tips ? tips + (tips === 1 ? ' forma' : ' formas') : '<em>Nada</em>', 'tips') +

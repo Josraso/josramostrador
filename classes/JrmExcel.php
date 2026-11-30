@@ -27,7 +27,7 @@ class JrmExcel
     protected static function profileCols()
     {
         return ['Corte', 'Pieza en singular', 'Pieza en plural', 'Tamaños que cortas (g)', 'Nombre de cada tamaño', '¿Lleva hueso?', '% de carne aprovechable',
-            'Gramos de más por pieza', 'Gramos de carne por adulto (comida normal)', 'Consejo: a la brasa', 'Consejo: a la plancha', 'Consejo: en sartén', 'Consejo: al horno', 'Observaciones del carnicero', ];
+            'Gramos de más por pieza', 'Gramos de carne por adulto (comida normal)', 'Consejo: a la brasa', 'Consejo: a la plancha', 'Consejo: en sartén', 'Consejo: al horno', 'Observaciones del carnicero', 'Para cuántas personas da cada tamaño', ];
     }
 
     protected static function productCols()
@@ -50,7 +50,7 @@ class JrmExcel
         }
         foreach (JrmData::getAll('profile') as $p) {
             $d['profiles'][] = [$p['name'], $p['singular'], $p['plural'], $p['sizes'], $p['size_labels'], $yesno($p['has_bone']), (int) $p['yield_pct'], (int) $p['margin_g'], (int) $p['g_person'],
-                $p['tip_brasa'], $p['tip_plancha'], $p['tip_sarten'], $p['tip_horno'], $p['notes'], ];
+                $p['tip_brasa'], $p['tip_plancha'], $p['tip_sarten'], $p['tip_horno'], $p['notes'], str_replace(['.', ', '], [',', '; '], (string) $p['size_persons']), ];
         }
         foreach (JrmData::getAll('occasion') as $o) {
             $d['occasions'][] = [$o['name'], (float) $o['multiplier'], $yesno($o['active'])];
@@ -94,7 +94,7 @@ class JrmExcel
             return $rows;
         };
         $sheets['Cortes'] = ['rows' => $table('Cortes (perfiles)', 'Una fila por cada tipo de corte. Vale para todos los productos de ese corte.', self::profileCols(), $d['profiles']),
-            'widths' => [16, 14, 14, 18, 20, 10, 12, 12, 16, 36, 30, 30, 30, 34], 'header' => 4, 'title' => 1, ];
+            'widths' => [16, 14, 14, 18, 20, 10, 12, 12, 16, 36, 30, 30, 30, 34, 24], 'header' => 4, 'title' => 1, ];
         $sheets['Ocasiones'] = ['rows' => $table('Ocasiones', 'El multiplicador ajusta los gramos por adulto: 1,2 = un 20 % más que en una comida normal.', ['Ocasión', 'Multiplicador', '¿La usas?'], $d['occasions']),
             'widths' => [30, 14, 12], 'header' => 4, 'title' => 1, ];
         $sheets['Productos'] = ['rows' => $table('Productos', 'Los productos que se venden por piezas. El corte tiene que ser uno de la hoja Cortes.', self::productCols(), $d['products']),
@@ -170,16 +170,30 @@ class JrmExcel
             $tips = isset($m['tips']) && is_array($m['tips']) ? $m['tips'] : [];
             $singular = $txt(isset($m['singular']) ? $m['singular'] : '');
             $bone = !empty($m['bone']);
+            // Para cuántos da cada tamaño, como lo dijo el carnicero
+            $yield = $bone ? max(1, min(100, 100 - (int) (isset($m['bonePct']) ? $m['bonePct'] : 0))) : 100;
+            $persons = [];
+            $gSum = 0;
+            foreach (array_keys($sizes) as $g) {
+                $n = isset($m['persons'][$g]) ? $num($m['persons'][$g]) : (isset($m['persons'][(string) $g]) ? $num($m['persons'][(string) $g]) : 0);
+                $persons[] = $n > 0 ? str_replace('.', ',', (string) round($n, 2)) : '';
+                if ($n > 0) {
+                    $gSum += $g * $yield / 100 / $n;
+                }
+            }
+            $nPersons = count(array_filter($persons, 'strlen'));
+            $gPerson = $nPersons ? (int) round($gSum / $nPersons) : (isset($m['gPerson']) ? (int) $m['gPerson'] : '');
             $d['profiles'][] = [
                 $name, $singular, $txt(isset($m['plural']) ? $m['plural'] : ''),
                 implode(', ', array_keys($sizes)), $hasLabels ? implode(', ', $labels) : '',
                 $bone ? 'Sí' : 'No',
-                $bone ? max(1, min(100, 100 - (int) (isset($m['bonePct']) ? $m['bonePct'] : 0))) : 100,
+                $yield,
                 isset($m['margin']) ? (int) $m['margin'] : '',
-                isset($m['gPerson']) ? (int) $m['gPerson'] : '',
+                $gPerson,
                 $txt(isset($tips['brasa']) ? $tips['brasa'] : ''), $txt(isset($tips['plancha']) ? $tips['plancha'] : ''),
                 $txt(isset($tips['sarten']) ? $tips['sarten'] : ''), $txt(isset($tips['horno']) ? $tips['horno'] : ''),
                 $txt(isset($m['notes']) ? $m['notes'] : ''),
+                $nPersons ? implode('; ', $persons) : '',
             ];
             $idProduct = isset($m['idProduct']) ? (int) $m['idProduct'] : 0;
             $productName = $idProduct ? (string) Product::getProductName($idProduct, null, $idLang) : '';
@@ -493,6 +507,9 @@ class JrmExcel
                     'tip_horno' => self::clean(self::cell($c, 13)),
                     'notes' => self::clean(self::cell($c, 14)),
                 ];
+                if (self::cell($c, 15) !== '') {
+                    $data['size_persons'] = JrmData::personsCsv(self::cell($c, 15));
+                }
                 $before = count($this->plan);
                 list($id) = $this->upsert('profile', 'Cortes', 'name', $name, $data);
                 if ($id) {

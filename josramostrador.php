@@ -25,7 +25,7 @@ class Josramostrador extends Module
     {
         $this->name = 'josramostrador';
         $this->tab = 'front_office_features';
-        $this->version = '1.3.3';
+        $this->version = '1.3.4';
         $this->author = 'josra';
         $this->need_instance = 0;
         $this->bootstrap = true;
@@ -717,6 +717,12 @@ class Josramostrador extends Module
             $data['yield_pct'] = max(1, min(100, (int) $data['yield_pct']));
             $data['margin_g'] = max(0, (int) $data['margin_g']);
             $data['g_person'] = max(1, (int) $data['g_person']);
+            if (isset($data['size_persons'])) {
+                if (count(JrmData::personsList($data['size_persons'])) > count(JrmData::intList($data['sizes']))) {
+                    $errors[] = 'Hay más números en "Para cuántas personas" que tamaños.';
+                }
+                $data['size_persons'] = JrmData::personsCsv($data['size_persons']);
+            }
         }
         if ($entity === 'occasion' && !$errors && $data['multiplier'] <= 0) {
             $errors[] = 'El multiplicador tiene que ser mayor que cero.';
@@ -1791,7 +1797,8 @@ class Josramostrador extends Module
                 'feminine' => (int) $profile['feminine'],
                 'bone' => (int) $profile['has_bone'],
                 'yield' => (int) $profile['yield_pct'],
-                'gPerson' => (int) $profile['g_person'],
+                'gPerson' => JrmData::gramsPerPerson($profile),
+                'persons' => (object) JrmData::personsMap($profile),
                 'notes' => (string) $profile['notes'],
             ],
             'tips' => $tips,

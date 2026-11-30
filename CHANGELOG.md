@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.4 - 2026-11-30
+
+- Cortes: nuevo campo "Para cuántas personas da cada tamaño", en el orden de los tamaños (ej. 1, 2, 3). Lo que ponga el carnicero manda en la ficha y el mostrador; los gramos por adulto quedan solo para los tamaños sin número, y la calculadora usa lo que sale de esos números.
+- Cuestionario: en vez de los gramos por persona, pregunta tamaño a tamaño para cuántas personas da (con medias). Sale en el resumen y en el Excel.
+- Excel: columna nueva al final de la hoja Cortes, "Para cuántas personas da cada tamaño". Los Excel de antes se siguen pudiendo subir.
+
 ## 1.3.3 - 2026-11-30
 
 - Ficha y mostrador avisan de que el transporte va aparte: "Más el transporte, gratis desde X €", con el aviso de portes debajo (por ejemplo, Baleares y sábados).

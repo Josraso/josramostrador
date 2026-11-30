@@ -31,7 +31,8 @@ class JrmData
                     'has_bone' => ['type' => 'bool', 'label' => 'Lleva hueso', 'list' => true],
                     'yield_pct' => ['type' => 'int', 'label' => '% de carne aprovechable', 'default' => 100, 'list' => true, 'hint' => 'Sin hueso = 100. Chuletón con hueso, unos 75.'],
                     'margin_g' => ['type' => 'int', 'label' => 'Gramos de más por pieza (envío)', 'default' => 50, 'list' => true, 'hint' => 'Solo para el peso de envío. El precio es exacto: €/kg × peso anunciado.'],
-                    'g_person' => ['type' => 'int', 'label' => 'Gramos de carne por adulto (comida normal)', 'default' => 250, 'list' => true],
+                    'size_persons' => ['type' => 'text', 'label' => 'Para cuántas personas da cada tamaño', 'list' => true, 'hint' => 'Lo que diga el carnicero, en el mismo orden que los tamaños. Ej: 1, 2, 3. Para medias usa punto: 0.5, 1.5. Si lo rellenas, manda sobre los gramos por adulto.'],
+                    'g_person' => ['type' => 'int', 'label' => 'Gramos de carne por adulto (comida normal)', 'default' => 250, 'list' => true, 'hint' => 'Solo se usa en los tamaños que no tienen "para cuántas personas". Si los tienes todos, se calcula solo.'],
                     'tip_brasa' => ['type' => 'textarea', 'label' => 'Consejo: a la brasa'],
                     'tip_plancha' => ['type' => 'textarea', 'label' => 'Consejo: a la plancha'],
                     'tip_sarten' => ['type' => 'textarea', 'label' => 'Consejo: en sartén'],
@@ -110,6 +111,7 @@ class JrmData
                 `yield_pct` INT NOT NULL DEFAULT 100,
                 `margin_g` INT NOT NULL DEFAULT 50,
                 `g_person` INT NOT NULL DEFAULT 250,
+                `size_persons` VARCHAR(255) NOT NULL DEFAULT \'\',
                 `tip_brasa` TEXT NULL,
                 `tip_plancha` TEXT NULL,
                 `tip_sarten` TEXT NULL,
@@ -212,6 +214,7 @@ class JrmData
             'josramostrador_profile' => [
                 'feminine' => 'TINYINT(1) NOT NULL DEFAULT 0',
                 'size_labels' => 'VARCHAR(255) NOT NULL DEFAULT \'\'',
+                'size_persons' => 'VARCHAR(255) NOT NULL DEFAULT \'\'',
             ],
             'josramostrador_product' => [
                 'kilo_products' => 'VARCHAR(255) NOT NULL DEFAULT \'\'',
@@ -370,6 +373,62 @@ class JrmData
         $i = array_search((int) $g, $sizes, true);
 
         return ($i !== false && isset($labels[$i])) ? $labels[$i] : '';
+    }
+
+    /** "1, 2, 2.5" → [1.0, 2.0, 2.5] en el orden de los tamaños (0 = sin decir) */
+    public static function personsList($csv)
+    {
+        $csv = trim((string) $csv);
+        if ($csv === '') {
+            return [];
+        }
+        // Con punto y coma, la coma puede ser decimal (1,5; 2; 3). Si no, separa la coma y el decimal va con punto.
+        $parts = strpos($csv, ';') !== false ? preg_split('/\s*;\s*/', $csv) : preg_split('/[,\s]+/', $csv);
+        $out = [];
+        foreach ($parts as $v) {
+            $out[] = max(0, (float) str_replace(',', '.', trim($v)));
+        }
+
+        return $out;
+    }
+
+    /** Lista para guardar: "1, 2, 2.5" */
+    public static function personsCsv($csv)
+    {
+        return implode(', ', array_map(function ($n) {
+            return rtrim(rtrim(number_format($n, 2, '.', ''), '0'), '.') ?: '0';
+        }, self::personsList($csv)));
+    }
+
+    /** [gramos => personas] de un corte, solo los tamaños que tienen número */
+    public static function personsMap(array $profile)
+    {
+        $sizes = self::intList(isset($profile['sizes']) ? $profile['sizes'] : '');
+        $persons = self::personsList(isset($profile['size_persons']) ? $profile['size_persons'] : '');
+        $map = [];
+        foreach ($sizes as $i => $g) {
+            if (isset($persons[$i]) && $persons[$i] > 0) {
+                $map[$g] = $persons[$i];
+            }
+        }
+
+        return $map;
+    }
+
+    /** Gramos de carne por adulto: los que salen de lo que dijo el carnicero, o los del corte */
+    public static function gramsPerPerson(array $profile)
+    {
+        $map = self::personsMap($profile);
+        if (!$map) {
+            return max(1, (int) $profile['g_person']);
+        }
+        $yield = max(1, (int) $profile['yield_pct']) / 100;
+        $sum = 0;
+        foreach ($map as $g => $n) {
+            $sum += $g * $yield / $n;
+        }
+
+        return max(1, (int) round($sum / count($map)));
     }
 
     public static function formatWeight($g)
